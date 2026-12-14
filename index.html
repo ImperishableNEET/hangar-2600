@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Play Hangar 2600, a Doom E1M1 demake for the Atari 2600, directly in your browser.">
+  <meta name="theme-color" content="#171812">
+  <title>Play Hangar 2600</title>
+  <link rel="stylesheet" href="play.css">
+  <script defer src="https://cdn.jsdelivr.net/gh/ppeccin/javatari.js@f954960ddfbd8b8645de447bc7dc7a1eda066877/release/stable/5.0/embedded/javatari.js"></script>
+  <script defer src="play.js"></script>
+</head>
+<body>
+  <main>
+    <header>
+      <h1>Hangar <span>2600</span></h1>
+      <p>Doom E1M1 Demake for Atari 2600</p>
+      <p class="credit">Created and directed by Imperishable_NEET</p>
+    </header>
+    <section aria-labelledby="play-heading">
+      <h2 id="play-heading" class="sr-only">Play Hangar 2600</h2>
+      <div class="console">
+        <div id="cartridge">
+          <img src="screenshots/title-screen.png" alt="Hangar 2600 title screen">
+          <button id="start" type="button">Play with sound</button>
+        </div>
+        <div id="javatari-screen" tabindex="0" aria-label="Atari 2600 emulator" hidden></div>
+      </div>
+      <p class="controls"><kbd>↑</kbd> <kbd>↓</kbd> Move
+        <kbd>←</kbd> <kbd>→</kbd> Turn
+        <kbd>Space</kbd> Start, fire, or use a switch</p>
+      <p id="status" role="status"></p>
+    </section>
+    <section aria-labelledby="video-heading">
+      <h2 id="video-heading">Gameplay video</h2>
+      <video controls playsinline preload="none" poster="screenshots/slime-crossing.png" aria-label="Hangar 2600 gameplay with Toccata soundtrack">
+        <source src="Hangar-2600.mp4" type="video/mp4">
+        <a href="Hangar-2600.mp4">Download the gameplay video with sound</a>
+      </video>
+    </section>
+    <footer>
+      <a href="Hangar-2600.3f" download>Download ROM</a>
+      <a href="https://github.com/ImperishableNEET/hangar-2600">Source on GitHub</a>
+      <a href="https://github.com/ppeccin/javatari.js/tree/f954960ddfbd8b8645de447bc7dc7a1eda066877">Emulator by Javatari</a>
+    </footer>
+  </main>
+</body>
+</html>

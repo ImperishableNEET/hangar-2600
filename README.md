@@ -4,7 +4,11 @@
 
 A **Doom E1M1 Demake** for the stock Atari 2600. Explore the blue-carpeted hangar, climb to the green armor, cross the slime, and reach the exit switch beyond the dark room.
 
-[**Watch the gameplay video with sound**](Hangar-2600.mp4) · [Download the Atari 2600 ROM](Hangar-2600.3f)
+[**Play in your browser**](https://imperishableneet.github.io/hangar-2600/) · [**Watch gameplay with sound**](https://imperishableneet.github.io/hangar-2600/#video-heading) · [Download the Atari 2600 ROM](Hangar-2600.3f)
+
+> “I'd rather play Doom on Atari.”
+>
+> — The Angry Video Game Nerd, [*Friday the 13th*](https://www.imdb.com/title/tt1245935/characters/nm3005544/), the line that inspired this project.
 
 ## Screenshots
 
@@ -17,6 +21,8 @@ A **Doom E1M1 Demake** for the stock Atari 2600. Explore the blue-carpeted hanga
 Captured from the Atari 2600 ROM running in Stella.
 
 ## Play
+
+On the browser page, select **Play with sound**. Use the arrow keys to move and turn, and Space to fire or use. The page also has a video player for the [Stella walkthrough](Hangar-2600.mp4).
 
 Open `Hangar-2600.3f` in Stella. Press Fire to start. Up and Down move, Left and Right turn, and Fire shoots or activates a nearby door or exit switch. Console Reset returns to the title screen.
 
