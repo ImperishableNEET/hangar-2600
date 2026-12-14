@@ -1,0 +1,2005 @@
+"""Build a stock NTSC Atari 2600 Tigervision 3F cartridge. Requires py65."""
+from pathlib import Path
+from math import cos, sin, pi
+from py65.assembler import Assembler
+from py65.devices.mpu6502 import MPU
+from py65.utils.addressing import AddressParser
+
+# 80-81 fixed-point player position; 82 heading; 83 trigger latch.
+# 84-85 ROM cell index; 86-87 view pointer; 88-89 movement delta.
+# 8a-8d raster state; 90-91 candidate position; 92-94 cached view.
+# a0-b7 and b8-cf hold the two halves of the TIA playfield.
+# de enemy mask, df defeated flags, e8 frame, e9 health, ea damage flash,
+# eb enemy flag, ec shot timer. The CPU stack grows down from ff.
+# f5 holds the selected 3F graphics bank and f8 the high score clock byte.
+# TIA I/O uses its $40 mirror. The 3F mapper intercepts writes to $00-$3F.
+SOURCE = """
+reset:
+    sei
+    cld
+    ldx #255
+    txs
+    lda #0
+clear:
+    sta $00,x
+    dex
+    bne clear
+    lda #15
+    sta $3f
+    jsr $f700
+    sta $3f
+    lda #5
+    sta $e9
+    sta $ee
+    lda #$37
+    sta $45
+    lda #40
+    sta $80
+    lda #84
+    sta $81
+    lda #255
+    sta $94
+    lda #$f1
+    sta $97
+    jsr camera
+    jsr enemy
+frame:
+    lda #2
+    sta $41
+    sta $40
+    sta $42
+    sta $42
+    sta $42
+    lda #0
+    sta $40
+    ldy #8
+    sta $42
+place_gun:
+    dey
+    bne place_gun
+    sta $51
+    lda $e4
+    sta $44
+    lda $e5
+    sta $46
+    ldy $e6
+    sta $42
+place_target:
+    dey
+    bne place_target
+    sta $50
+    sta $42
+    ldy $ee
+place_fireball:
+    dey
+    bne place_fireball
+    sta $53
+    lda #$3e
+    sta $47
+    sta $42
+    lda #38
+    sta $0296
+    lda $95
+    cmp #1
+    bne blank
+    lda #16
+    sta $9d
+    jsr strip
+    jsr finish_view
+    lda #0
+    sta $95
+blank:
+    lda $0284
+    bne blank
+    lda #255
+    bit $f8
+    bpl set_wall_light
+    lda #$f2
+set_wall_light:
+    sta $9a
+    lda #$f0
+    sta $4d
+    lda #1
+    sta $4a
+    lda #0
+    ldy #127
+    sta $42
+    sta $41
+picture:
+    ldx rows,y
+    lda $a0,x
+    sta $4e
+    lda $b0,x
+    sta $4f
+    lda ($9e),y
+    and $e7
+    sta $5b
+    bit $8a
+    nop
+    nop
+    lda $c0,x
+    sta $4f
+    lda $d0,x
+    sta $4e
+    lda ($96),y
+    cpy #64
+    bcs ceiling_color
+    eor $f7
+ceiling_color:
+    sta $49
+    sta $42
+    dey
+    jmp texture_line
+texture_line:
+    ldx rows,y
+    lda $a0,x
+    sta $4e
+    lda $b0,x
+    sta $4f
+    tya
+    eor $ed
+    and #$fc
+    bne no_orb
+    lda #2
+    bne draw_orb
+no_orb:
+    lda #0
+draw_orb:
+    sta $5e
+    lda $c0,x
+    sta $4f
+    lda $d0,x
+    sta $4e
+    lda texture,y
+    and $9a
+    sta $48
+    sta $42
+    dey
+    bpl picture
+    lda #0
+    sta $4d
+    sta $4e
+    sta $4f
+    sta $5b
+    lda $ea
+    beq gun_floor
+    lda #$42
+    bne set_gun_floor
+gun_floor:
+    lda #$02
+set_gun_floor:
+    sta $49
+    jsr weapon_bob
+    ldy #47
+gun:
+    lda weapon_tones,y
+    sta $47
+    tya
+    sec
+    sbc $88
+    bcs weapon_index
+    lda #0
+weapon_index:
+    tax
+    lda $ec
+    beq idle_weapon
+    lda fire_art,x
+    jmp gun_sprite
+idle_weapon:
+    lda gun_art,x
+gun_sprite:
+    sta $5c
+    sta $42
+    dey
+    bpl gun
+    lda #0
+    sta $5c
+    sta $4a
+    lda #$02
+    sta $49
+    ldx $e9
+    lda health_bars,x
+    sta $8a
+    lda #7
+    sta $3f
+    lda $e0
+    and #7
+    tax
+    lda kill_bars,x
+    sta $88
+    ldy #15
+hud:
+    lda $e0
+    and #4
+    bne hud_clear
+    lda #$36
+    bne hud_ink
+hud_clear:
+    lda #$c8
+hud_ink:
+    sta $48
+    lda hud_frame,y
+    sta $4d
+    sta $4f
+    lda $8a
+    and hud_window,y
+    sta $4e
+    lda face,y
+    sta $5c
+    lda #$38
+    sta $47
+    lda $88
+    and hud_window,y
+    sta $4e
+    sta $42
+    dey
+    bpl hud
+    lda $f5
+    sta $3f
+    lda #0
+    sta $5c
+    sta $4d
+    sta $4e
+    sta $4f
+    lda #2
+    sta $41
+    lda #32
+    sta $0296
+    inc $e8
+    bne score_clock_ready
+    inc $f8
+score_clock_ready:
+    jsr $f749
+    lda $ea
+    beq shot_audio
+    dec $ea
+shot_audio:
+    lda $ec
+    beq quiet
+    dec $ec
+    lda #5
+    sta $59
+    bne enemy_turn
+quiet:
+    sta $59
+enemy_turn:
+    lda $eb
+    cmp #1
+    bne live
+    lda $e8
+    and #63
+    bne live
+    lda $e9
+    beq live
+    dec $e9
+    lda #8
+    sta $ea
+    lda #7
+    sta $55
+    lda #18
+    sta $57
+    lda #9
+    sta $59
+live:
+    lda $0282
+    and #1
+    bne controls
+    jmp reset
+controls:
+    lda $e9
+    bne occupied
+    jmp wait
+occupied:
+    lda $e8
+    and #3
+    bne walk
+    lda $0280
+    and #$40
+    bne right
+    dec $82
+    jmp clamp_turn
+right:
+    lda $0280
+    and #$80
+    bne walk
+    inc $82
+clamp_turn:
+    lda $82
+    and #31
+    sta $82
+walk:
+    lda $0280
+    and #$10
+    beq forward
+    lda $0280
+    and #$20
+    bne target
+    lda $82
+    eor #16
+    jmp velocity
+forward:
+    lda $82
+velocity:
+    tax
+    lda vx,x
+    sta $88
+    lda vy,x
+    sta $89
+    lda $80
+    clc
+    adc $88
+    sta $90
+    lda $81
+    sta $91
+    jsr collision
+    bcs move_y
+    lda $90
+    sta $80
+move_y:
+    lda $80
+    sta $90
+    lda $81
+    clc
+    adc $89
+    sta $91
+    jsr collision
+    bcs target
+    lda $91
+    sta $81
+target:
+    jsr enemy
+    lda $ef
+    beq trigger
+    cmp #8
+    bcs trigger
+    lda $e8
+    and #3
+    bne trigger
+    inc $ef
+    dec $94
+trigger:
+    bit $4c
+    bmi release
+    lda $83
+    bne update
+    inc $83
+    lda $89
+    beq shot
+    cmp #2
+    beq flip_exit
+    lda $ef
+    bne update
+    inc $ef
+    dec $94
+    jmp update
+flip_exit:
+    lda $e0
+    ora #4
+    sta $e0
+    bne update
+shot:
+    lda #8
+    sta $55
+    lda #4
+    sta $57
+    lda #12
+    sta $59
+    lda #5
+    sta $ec
+    lda $eb
+    beq update
+    lda $e6
+    cmp #8
+    bcc update
+    cmp #11
+    bcs update
+    lda $e0
+    ora $eb
+    sta $e0
+    bne update
+release:
+    lda #0
+    sta $83
+update:
+    jsr camera
+wait:
+    lda $95
+    lsr a
+    bcs wait_timer
+    lda #7
+    sta $3f
+    jsr $f400
+    lda $f5
+    sta $3f
+wait_timer:
+    lda $0284
+    bne wait_timer
+    sta $42
+    jmp frame
+
+enemy:
+    lda #0
+    sta $e7
+    sta $eb
+    sta $89
+    sta $9e
+    lda #9
+    sta $e6
+    lda $82
+    cmp #6
+    bcc east_view
+    cmp #22
+    bcc opened_view
+    cmp #27
+    bcc stair_view
+    cmp #30
+    bcc opened_view
+east_view:
+    lda $80
+    cmp #119
+    bcc opened_view
+    ldx $ef
+    cpx #8
+    bcs beyond_door
+    inc $89
+    rts
+beyond_door:
+opened_view:
+    jmp guard_view
+stair_view:
+    jmp armor_sprite
+show_object:
+    lda #255
+    sta $e7
+    rts
+
+collision:
+    lda $ef
+    cmp #8
+    bcs check_cell
+    lda $90
+    cmp #144
+    bcs solid
+check_cell:
+    jsr locate
+    bcs solid
+    ldx #3
+pillar_collision:
+    lda $90
+    cmp pillar_left,x
+    bcc next_pillar
+    cmp pillar_right,x
+    bcs next_pillar
+    lda $91
+    cmp pillar_top,x
+    bcc next_pillar
+    cmp pillar_bottom,x
+    bcc solid
+next_pillar:
+    dex
+    bpl pillar_collision
+    clc
+    rts
+solid:
+    sec
+    rts
+
+camera:
+    lda $95
+    cmp #2
+    bne new_camera
+    jmp prepare_rows
+new_camera:
+    lda $80
+    sta $90
+    lda $81
+    sta $91
+    jsr locate
+    lda $84
+    cmp $92
+    bne redraw
+    lda $82
+    cmp $94
+    bne redraw
+    rts
+redraw:
+    lda $84
+    sta $92
+    lda $82
+    sta $94
+    asl a
+    asl a
+    asl a
+    tax
+    lda $84
+bank_cell:
+    cmp #26
+    bcc load_cell
+    sbc #26
+    inx
+    bne bank_cell
+load_cell:
+    stx $3f
+    stx $f5
+    tax
+    lda offset_low,x
+    sta $86
+    lda offset_high,x
+    sta $87
+    ldy #24
+    lda ($86),y
+    sta $e1
+    iny
+    lda ($86),y
+    sta $e3
+    ora $e1
+    sta $99
+    lda $e1
+    sta $e2
+    iny
+    lda ($86),y
+    sta $8c
+    iny
+    lda ($86),y
+    sta $f6
+    jsr order_leaves
+    lda $f6
+    ldx $80
+    cpx #167
+    bcc regular_palette
+    sta $e2
+    ora $99
+    sta $99
+    lda #$40
+    sta $f6
+    bne indoor_palette
+regular_palette:
+    ldx #0
+    stx $f6
+    tax
+    beq indoor_palette
+    lda #$80
+    sta $f6
+indoor_palette:
+    ldx #0
+    lda $99
+    beq palette_offset
+    ldx #$80
+palette_offset:
+    stx $f4
+    lda $84
+    sta $f0
+    lda $85
+    sta $f1
+    lda $90
+    sta $f2
+    lda $91
+    sta $f3
+    lda #2
+    sta $95
+    rts
+prepare_rows:
+    lda $f6
+    sta $f7
+    lda $f4
+    sta $96
+    lda $f0
+    sta $84
+    lda $f1
+    sta $85
+    lda $f2
+    sta $90
+    lda $f3
+    sta $91
+    lda #0
+    ldx #7
+clear_rows:
+    sta $a0,x
+    sta $b0,x
+    sta $c0,x
+    sta $d0,x
+    dex
+    bpl clear_rows
+    sta $8a
+    lda #8
+    sta $9d
+strip:
+    lda $8a
+    lsr a
+    tay
+    bcs odd_span
+    lda ($86),y
+    beq pair_middle
+    tax
+    lda pair_coverage,x
+    cmp #255
+    beq commit_pair
+    sta $9b
+    eor #255
+    and ($84),y
+    sta $9a
+    txa
+    ora $9a
+    tax
+    lda pair_coverage,x
+    cmp #255
+    beq commit_pair
+    bne pair_far
+pair_middle:
+    lda ($84),y
+    tax
+    lda pair_coverage,x
+    cmp #255
+    beq commit_pair
+pair_far:
+    eor #255
+    and ($90),y
+    sta $9a
+    txa
+    ora $9a
+    tax
+commit_pair:
+    stx $9b
+    txa
+    and #15
+    jmp span_hit
+odd_span:
+    lda $9b
+    lsr a
+    lsr a
+    lsr a
+    lsr a
+span_hit:
+    sta $88
+    and #7
+    bne solid_strip
+    lda #1
+solid_strip:
+    sta $8b
+    ldx $8a
+    lda masks,x
+    sta $9a
+    lda $88
+    and #8
+    beq full_strip
+    lda $9a
+    lsr a
+    and $9a
+    bne set_strip_mask
+full_strip:
+    lda $9a
+set_strip_mask:
+    sta $8d
+    txa
+    and #12
+    asl a
+    asl a
+    sta $8e
+    tay
+    lda $a0,y
+    eor $8d
+    sta $a0,y
+    lda $8b
+    ora $8e
+    tay
+    lda $a0,y
+    eor $8d
+    sta $a0,y
+next_strip:
+    inc $8a
+    lda $8a
+    cmp $9d
+    beq strips_done
+    jmp strip
+strips_done:
+    lda #1
+    sta $95
+    rts
+carpet_rows:
+    lda $99
+    beq dry
+    ldx #2
+    stx $98
+    ldy #15
+pool_group:
+    lda $e1,x
+    eor #255
+    pha
+    and #15
+    sta $9a
+    pla
+    lsr a
+    lsr a
+    lsr a
+    lsr a
+    sta $9b
+    lda group_rows,x
+    sta $9c
+water_row:
+    ldx $9a
+    lda pf1,x
+    ora $a0,y
+    sta $a0,y
+    lda pf2,x
+    ora $b0,y
+    sta $b0,y
+    ldx $9b
+    lda pf2,x
+    ora $c0,y
+    sta $c0,y
+    lda pf1,x
+    ora $d0,y
+    sta $d0,y
+    dey
+    dec $9c
+    bne water_row
+    ldx $98
+    dex
+    stx $98
+    bpl pool_group
+dry:
+    jmp door_rows
+
+guard_view:
+    lda $ef
+    cmp #8
+    bcc panel_view
+    ldx #1
+    lda $80
+    cmp #174
+    bcc actor_kind
+    ldx #8
+actor_kind:
+    lda $81
+    cmp #122
+    bcc save_actor
+    lda $80
+    cmp #216
+    bcc save_actor
+    ldx #16
+    lda $e0
+    and #16
+    beq save_actor
+    lda $81
+    cmp #137
+    bcc no_guard
+    lda #2
+    sta $89
+    jmp panel_sprite
+save_actor:
+    stx $9a
+    txa
+    and $e0
+    bne no_guard
+    lda $8c
+    and #15
+    beq no_guard
+    sta $e6
+    lda $8c
+    and #$c0
+    beq guard_far
+    bmi guard_near
+    lda #5
+    bne guard_size
+guard_near:
+    lda #7
+    bne guard_size
+guard_far:
+    lda #0
+guard_size:
+    sta $e4
+    lda #$f2
+    sta $9f
+    lda $ea
+    beq cool_guard
+    lda #$3e
+    bne guard_color
+cool_guard:
+    lda #$46
+guard_color:
+    sta $e5
+    lda $9a
+    sta $eb
+    jmp show_object
+panel_view:
+    lda $80
+    cmp #109
+    bcs no_guard
+    lda $82
+    cmp #3
+    bcc panels_show
+    cmp #31
+    bcc no_guard
+panels_show:
+    jmp panel_sprite
+no_guard:
+    rts
+weapon_bob:
+    lda #3
+    ldx $ec
+    bne store_bob
+    lda $e8
+    lsr a
+    lsr a
+    and #3
+store_bob:
+    sta $88
+    rts
+locate:
+    lda $91
+    lsr a
+    lsr a
+    lsr a
+    tay
+    cpy #24
+    bcs blocked
+    lda $90
+    lsr a
+    lsr a
+    lsr a
+    sec
+    sbc first_column,y
+    bcc blocked
+    cmp row_count,y
+    bcs blocked
+    adc first_index_lo,y
+    sta $84
+    lda first_index_hi,y
+    adc #0
+    sta $85
+    clc
+blocked:
+    rts
+
+
+panel_sprite:
+    lda #$f2
+    sta $9f
+    lda #$80
+    sta $9e
+    lda #$aa
+    sta $e5
+    lda #6
+    ldx $89
+    cpx #2
+    bne panel_copies
+    lda #$c8
+    sta $e5
+    lda #5
+panel_copies:
+    sta $e4
+    jmp show_object
+armor_sprite:
+    lda $e0
+    and #2
+    bne no_armor
+    lda $80
+    cmp #51
+    bcc no_armor
+    cmp #84
+    bcs no_armor
+    lda $81
+    cmp #49
+    bcs armor_visible
+    lda $e0
+    ora #2
+    sta $e0
+    lda #5
+    sta $e9
+no_armor:
+    rts
+armor_visible:
+    lda #$f3
+    sta $9f
+    lda #$c8
+    sta $e5
+    lda #5
+    sta $e4
+    jmp show_object
+
+
+finish_view:
+    lda #0
+    ldx #248
+prefix_left1:
+    eor $a8,x
+    sta $a8,x
+    sta $b0,x
+    inx
+    bne prefix_left1
+    lda #0
+    ldx #248
+prefix_left2:
+    eor $b8,x
+    sta $b8,x
+    sta $c0,x
+    inx
+    bne prefix_left2
+    lda #0
+    ldx #248
+prefix_right2:
+    eor $c8,x
+    sta $c8,x
+    sta $d0,x
+    inx
+    bne prefix_right2
+    lda #0
+    ldx #248
+prefix_right1:
+    eor $d8,x
+    sta $d8,x
+    sta $e0,x
+    inx
+    bne prefix_right1
+    jmp carpet_rows
+door_rows:
+    lda $89
+    beq door_done
+    ldx #6
+shutter:
+    lda $b0,x
+    ora #$f0
+    sta $b0,x
+    lda $c0,x
+    ora #$f0
+    sta $c0,x
+    dex
+    bmi door_done
+    cpx $ef
+    bcs shutter
+door_done:
+    rts
+
+order_leaves:
+    lda $80
+    ldx #0
+    cmp #136
+    bcs far_cell
+    cmp #80
+    bcc leaf_order
+    ldx #3
+    bne leaf_order
+far_cell:
+    ldx #6
+leaf_order:
+    lda leaf_offsets+2,x
+    jsr add_leaf
+    sta $90
+    sty $91
+    lda leaf_offsets+1,x
+    jsr add_leaf
+    sta $84
+    sty $85
+    lda leaf_offsets,x
+    jsr add_leaf
+    sta $86
+    sty $87
+    rts
+add_leaf:
+    clc
+    adc $86
+    pha
+    lda $87
+    adc #0
+    tay
+    pla
+    rts
+
+"""
+
+# Original eight-bit silhouettes, ordered from the bottom of the screen upward.
+ENEMY = bytes.fromhex('66 66 66 24 3c 3c 3c 7e ff db db ff 7e 3c 3c 7e 5a 7e 24 66')
+WEAPON = bytes.fromhex('ff ff ff ff ff 7e 7e 7e 3c 3c 3c 3c 3c 3c 3c 3c 3c 3c 3c 3c 18 18 18 18 18 18 08 00 00 00 00 00')
+FLASH = WEAPON[:15] + bytes.fromhex('18 18 18 3c 3c 7e ff 7e 3c 18 5a 18 00 10 00 00 00')
+WEAPON_TONES = bytes([0x36]*7 + [0x04,0x06]*7 + [0x08]*5 + [0x0c]*2 + [0x2e]*4)
+
+# Forward is +x. The armor stair is on the player's left; the courtyard is
+# on the right. The forward passage bends right before the combat bulkhead.
+OUTLINE = [
+    (1.0,.45),(1.5,.05),(2.7,-.4),(5.3,-.4),(6.35,-.12),(7.7,.65),
+    (8.5,1.1),(9.05,1.6),(9.9,1.9),(10.6,1.9),(11.4,2.4),(14.3,2.4),
+    (15.55,2.8),(15.55,5.90),(15.25,6.25),(13.7,6.25),(13.55,4.32),
+    (11.4,4.22),(10.5,4.1),(9.5,4.0),(8.2,3.9),(6.,3.62),
+    (4.65,3.5),(2.,3.5),(1.,3.05),
+]
+
+STAIR_TREADS = [
+    (3.18,5.22,0.76,1.37),
+    (3.32,5.10,0.27,0.76),
+    (3.44,4.98,-0.17,0.27),
+    (3.48,4.94,-0.84,-0.17),
+]
+LEDGE = [((left,high),(right,high)) for left,right,_,high in STAIR_TREADS]
+PILLARS = [
+    (4.92,0.51,5.38,0.97), (4.92,3.10,5.38,3.53),
+    (7.48,0.99,7.86,1.37), (7.48,2.96,7.86,3.34),
+]
+
+# The collision outline retains the right wall. The display model replaces
+# one section with a sightline into a shallow outdoor court.
+COURTYARD = [(2.95,3.5),(2.55,4.16),(3.25,4.80),(4.36,4.80),
+             (4.77,4.30),(4.25,3.5)]
+
+
+def room_walls():
+    for i,start in enumerate(OUTLINE):
+        end = OUTLINE[(i+1)%len(OUTLINE)]
+        if start==(4.65,3.5) and end==(2,3.5):
+            yield start, COURTYARD[-1], False
+            yield COURTYARD[0], end, False
+        else:
+            yield start,end,False
+    for start,end in zip(COURTYARD,COURTYARD[1:]):
+        yield start,end,3
+
+
+def is_open(x, y):
+    crossings = 0
+    for (ax, ay), (bx, by) in zip(OUTLINE, OUTLINE[1:] + OUTLINE[:1]):
+        if (ay > y) != (by > y) and x < ax + (bx-ax)*(y-ay)/(by-ay):
+            crossings += 1
+    return crossings % 2 == 1
+
+
+def cross(a, b):
+    return a[0]*b[1] - a[1]*b[0]
+
+
+def delta(a, b):
+    return (a[0]-b[0], a[1]-b[1])
+
+
+def side(wall, point):
+    a,b,_ = wall
+    return cross(delta(b,a), delta(point,a))
+
+
+def partition(walls, nodes):
+    """Split straddling walls at build time. Each node owns one wall segment."""
+    if not walls:
+        return 255
+    def cost(wall):
+        splits = front = back = 0
+        for other in walls:
+            if other is wall:
+                continue
+            sa,sb = (side(wall,p) for p in other[:2])
+            splits += sa*sb < -1e-8
+            front += max(sa,sb) > 1e-8
+            back += min(sa,sb) < -1e-8
+        return splits*10+abs(front-back)
+    wall = min(walls,key=cost)
+    front,back = [],[]
+    for other in walls:
+        if other is wall:
+            continue
+        a,b,ledge = other
+        sa,sb = side(wall,a), side(wall,b)
+        if sa*sb < -1e-8:
+            t = sa/(sa-sb)
+            point = tuple(a[i]+t*(b[i]-a[i]) for i in range(2))
+            (front if sa>0 else back).append((a,point,ledge))
+            (front if sb>0 else back).append((point,b,ledge))
+        else:
+            (front if sa+sb>=-1e-8 else back).append(other)
+    index = len(nodes)
+    nodes.append(None)
+    nodes[index] = (wall,partition(front,nodes),partition(back,nodes))
+    return index
+
+
+def project(wall, pose, heading, column):
+    """Generate a segment's screen-space coverage and height for one column."""
+    a,b,ledge = wall
+    angle = heading*pi/16
+    offset = (column-7.5)*.09
+    dx,dy = cos(angle),sin(angle)
+    direction = (dx-offset*dy,dy+offset*dx)
+    segment = delta(b,a)
+    divisor = cross(direction,segment)
+    if abs(divisor)<1e-8:
+        return 0
+    relative = delta(a,pose)
+    distance = cross(relative,segment)/divisor
+    fraction = cross(relative,direction)/divisor
+    if distance<=.05 or not -1e-8<=fraction<=1+1e-8:
+        return 0
+    if ledge == 3:
+        return 1
+    if ledge == 4:
+        return min(4,max(1,round(7/distance)))
+    if ledge == 1:
+        return min(11, max(2, 10-round(6/distance)))
+    scale = 45 if ledge == 2 else 18
+    x,y = pose
+    if 1.50 <= y <= 3.50 and 4.31 <= x < 7.70:
+        # A lower viewing height exposes more wall as the tread drops away.
+        scale *= 1.05 if x<4.65 else 1.11 if x<4.96 else 1.17 if x<5.24 else 1.24
+    return min(8,max(1,round(scale*.65/distance)))
+
+
+def clipped_leaf_walls(walls, left, right):
+    for start,end,material in walls:
+        if abs(start[0]-end[0]) < 1e-8:
+            if left <= start[0] < right:
+                yield start,end,material
+            continue
+        t0,t1 = sorted(((left-start[0])/(end[0]-start[0]),
+                        (right-start[0])/(end[0]-start[0])))
+        low,high = max(0,t0),min(1,t1)
+        if high-low > 1e-8:
+            def point(t):
+                return tuple(start[i]+t*(end[i]-start[i]) for i in range(2))
+            yield point(low),point(high),material
+
+
+def project_leaf(leaf, pose, heading):
+    nodes = leaf
+    def visit(index):
+        if index == 255:
+            return
+        wall, front, back = nodes[index]
+        if side(wall,pose) < 0:
+            front,back = back,front
+        yield from visit(front)
+        yield wall
+        yield from visit(back)
+    ordered = tuple(visit(0))
+    hits = []
+    for strip in range(16):
+        for wall in ordered:
+            height = project(wall,pose,heading,strip)
+            if height and wall[2] != 1:
+                hits.append((min(height,7),wall))
+                break
+        else:
+            hits.append((0,None))
+    for strip in range(0,16,2):
+        height,face = hits[strip]
+        other,_ = hits[strip+1]
+        seam = bool(height and strip and hits[strip-1][1] != face)
+        yield height | (8 if seam else 0) | (other << 4)
+
+
+def guard_position(pose, heading, walls):
+    if pose[0]>=13.5 and pose[1]>=4.25:
+        target=(14.875,5.72)
+    else:
+        target=(14.40,3.83) if pose[0]>=10.75 else (10.78,3.56)
+    angle = heading*pi/16
+    dx,dy = cos(angle),sin(angle)
+    rx,ry = delta(target,pose)
+    depth = rx*dx+ry*dy
+    lateral = ry*dx-rx*dy
+    if depth <= .32 or abs(lateral) > depth*.69:
+        return 0
+    for wall in walls:
+        a,b,material = wall
+        if material in (1,4):
+            continue
+        v = delta(b,a)
+        divisor = cross((rx,ry),v)
+        if abs(divisor) < 1e-8:
+            continue
+        q = delta(a,pose)
+        hit = cross(q,v)/divisor
+        along = cross(q,(rx,ry))/divisor
+        if 1e-5 < hit < .99999 and -1e-5 <= along <= 1.00001:
+            return 0
+    size = 0 if depth>2.4 else 1 if depth>1.1 else 2
+    half_width = (4,8,16)[size]
+    left = 80 + (lateral/depth)*(64/.72)-half_width
+    delay = max(5,min(13,round((left-79)/15)+9))
+    fine = max(0,min(3,round((left-(79+15*(delay-9)))/4)+2))
+    return delay | (fine<<4) | (size<<6)
+
+
+# The same treads define the visible path and the safe floor test.
+SLIME_EDGE = 11.5
+LANDING_EDGE = 14.25
+PATH_TOP = (101,104,97,90,95,102)
+PATH_WIDTH = 15
+
+
+def is_slime(x,y):
+    index = int((x-SLIME_EDGE)*2)
+    return (SLIME_EDGE<=x<LANDING_EDGE and is_open(x,y)
+            and not PATH_TOP[index] <= y*16+52 < PATH_TOP[index]+PATH_WIDTH)
+
+
+def slime_masks(pose, heading):
+    angle = heading*pi/16
+    dx,dy = cos(angle),sin(angle)
+    for distance in (3.45,2.20,1.28):
+        mask = 0
+        for column,bit in enumerate((1,2,4,8,128,64,32,16)):
+            offset = (column-3.5)*.18
+            x=pose[0]+distance*(dx-offset*dy)
+            y=pose[1]+distance*(dy+offset*dx)
+            if is_slime(x,y):
+                mask |= bit
+        yield mask
+
+
+def hazard_code(assembler):
+    routine = (
+        'lda $e8','and #31','bne done',
+        'lda $80','cmp #184','bcc done','cmp #228','bcs done',
+        'sec','sbc #184','lsr a','lsr a','lsr a','tax',
+        'lda $81','sec','sbc $f77a,x','cmp #15','bcc done',
+        'lda $e9','beq done','dec $e9','lda #8','sta $ea',
+        'done:','jmp $f780',
+    )
+    labels={}
+    for resolving in (False,True):
+        code=bytearray()
+        address=0xF749
+        for line in routine:
+            if line.endswith(':'):
+                labels[line[:-1]]=address
+                continue
+            parts=line.split()
+            if parts[0] in ('bcc','bcs','bne','beq'):
+                line=f'{parts[0]} ${labels.get(parts[1],address):04x}'
+            instruction=assembler.assemble(line,address)
+            code.extend(instruction)
+            address+=len(instruction)
+    assert len(code)<=0x31
+    return code
+
+
+def carpet_masks(pose, heading):
+    """Sample the carpeted floor and stair treads in three depth bands."""
+    angle = heading*pi/16
+    dx, dy = cos(angle), sin(angle)
+    if 22 <= heading <= 26 and 3.0 <= pose[0] <= 5.5:
+        regions = (
+            (1.13, 3.48, 4.94, -0.84, -0.17),
+            (1.05, 3.32, 5.10, -0.17, 0.76),
+            (0.98, 3.18, 5.22, 0.76, 1.37),
+        )
+    else:
+        regions = (
+            (1.4, 5.24, 7.70, 1.32, 3.68),
+            (1.23, 4.96, 5.24, 1.50, 3.50),
+            (1.10, 4.65, 4.96, 1.50, 3.50),
+            (1.02, 4.31, 4.65, 1.50, 3.50),
+        )
+    for band in (1,2):
+        mask = 0
+        for column, bit in enumerate((1,2,4,8,128,64,32,16)):
+            offset = (column-3.5)*.18
+            for height, left, right, top, bottom in regions:
+                distance = 13*height/(2.35+4*band)
+                x = pose[0]+distance*(dx-offset*dy)
+                y = pose[1]+distance*(dy+offset*dx)
+                if left <= x < right and top <= y < bottom:
+                    mask |= bit
+                    break
+        yield mask
+
+
+def orb_routine(assembler, start, lines):
+    labels = {}
+    for resolving in (False, True):
+        code = bytearray()
+        address = start
+        for line in lines.splitlines():
+            line = line.strip()
+            if not line:
+                continue
+            if line.endswith(':'):
+                labels[line[:-1]] = address
+                continue
+            parts = line.split()
+            if parts[0] in ('bcc','bcs','beq','bne','bmi','bpl'):
+                line = f'{parts[0]} ${labels.get(parts[1],address):04x}'
+            instruction = assembler.assemble(line,address)
+            code.extend(instruction)
+            address += len(instruction)
+    return code
+
+
+ORB_PROJECT = """
+    ldy #8
+    lda #255
+    sta $ed
+    lda $93
+    cmp #235
+    bcs south_orb
+    lda $82
+    clc
+    adc #4
+    and #31
+    cmp #9
+    bcs hide
+    lda $93
+    sec
+    sbc $80
+    cmp #72
+    bcs hide
+    tax
+    lsr a
+    lsr a
+    adc #55
+    sta $ed
+    cpx #29
+    bcs track_enemy
+    lda $8f
+    sec
+    sbc $81
+    clc
+    adc #16
+    cmp #32
+    bcs obscure
+    lsr a
+    lsr a
+    adc #5
+    cpx #14
+    bcc orb_x
+    adc $e6
+    lsr a
+orb_x:
+    tay
+hide:
+    rts
+track_enemy:
+    ldy $e6
+    rts
+obscure:
+    lda #255
+    sta $ed
+    rts
+south_orb:
+    lda $82
+    sec
+    sbc #4
+    cmp #9
+    bcs hide
+    lda $8f
+    sec
+    sbc $81
+    bcc hide
+    lsr a
+    adc #54
+    sta $ed
+    bne track_enemy
+"""
+
+
+# The shot stores world X, world Y and signed Y drift. It leaves the ledge
+# toward the player's position at launch, then continues on that heading.
+ORB_TICK = """
+    lda $93
+    cmp #235
+    bcs end
+    cmp #0
+    bne fly
+    lda $e8
+    and #63
+    bne end
+    lda $80
+    cmp #177
+    bcc end
+    cmp #224
+    bcs end
+    lda $e0
+    and #8
+    bne end
+    lda #230
+    sta $93
+    lda #113
+    sta $8f
+    lda $81
+    cmp #113
+    bcc sound_orb
+    inc $93
+sound_orb:
+    lda #8
+    sta $56
+    sta $58
+    lda #5
+    sta $5a
+    rts
+fly:
+    dec $93
+    dec $93
+    lda $e8
+    and #3
+    bne orb_range
+    lda $93
+    and #1
+    beq orb_north
+    inc $8f
+    bne orb_range
+orb_north:
+    dec $8f
+orb_range:
+    lda $93
+    cmp #163
+    bcc expire
+    sec
+    sbc $80
+    clc
+    adc #5
+    cmp #11
+    bcs end
+    lda $8f
+    sec
+    sbc $81
+    clc
+    adc #5
+    cmp #11
+    bcs end
+    lda $e9
+    beq expire
+    dec $e9
+    lda #10
+    sta $ea
+expire:
+    lda #0
+    sta $5a
+    sta $93
+end:
+    rts
+"""
+
+
+# Source: Prokofiev, Toccata in D minor, Op.11, first edition,
+# printed pp. 3-4. A bar is eight sixteenths; None extends the last note.
+D_PEDAL = (50,38,50,38,50,38,50,38)
+A_FIGURE = (57,57,53,57,50,50,50,53)
+D_FIGURE = (62,62,58,62,55,55,55,58)
+TOCCATA_BARS = (
+    # I. Keep the printed opening's repeated note and low-octave attacks.
+    D_PEDAL, D_PEDAL, D_PEDAL, D_PEDAL,
+    (50,38,50,53,50,38,50,53),
+    (50,38,50,54,50,38,50,54),
+    (50,50,38,50,51,50,49,50),
+    (50,38,50,38,50,38,50,None),
+
+    # II. Page 4's A-A-F-A-D-D-D-F and higher D-D-B-D-G-G-G-B cells.
+    A_FIGURE, A_FIGURE, A_FIGURE,
+    (57,57,53,57,50,50,53,55),
+    D_FIGURE, D_FIGURE, D_FIGURE,
+    (62,62,59,62,55,56,57,58),
+
+    # III. Extend the chromatic runs and unravel the thirds into a line.
+    (59,58,59,60,61,60,61,62),
+    (67,66,66,65,65,64,64,63),
+    (63,62,62,61,61,60,58,59),
+    (60,59,60,61,62,60,62,63),
+    (67,63,66,62,65,61,64,60),
+    (66,62,65,61,64,60,63,59),
+    (65,61,64,60,63,59,62,58),
+    (64,60,63,59,62,58,61,57),
+
+    # IV. Recast the chromatic climb against the low D and resolve.
+    (50,57,50,58,50,59,50,60),
+    (50,61,50,62,50,63,50,64),
+    (65,64,63,62,61,60,59,58),
+    (57,56,55,54,53,52,51,49),
+    (50,38,50,53,50,52,50,51),
+    (50,38,50,49,50,51,50,49),
+    (50,50,38,50,50,38,50,38),
+    (50,38,50,38,49,51,50,None),
+)
+
+
+SCORE_TICK = """
+    jsr $f480
+    jsr $f730
+    sty $ee
+    ; TIA channel 1 is the lead except during the fireball launch.
+    lda $93
+    cmp #235
+    bcc old_launch
+    lda $8f
+    cmp #138
+    bcs drums
+    bcc lead
+old_launch:
+    cmp #224
+    bcs drums
+lead:
+    lda $f8
+    and #3
+    tay
+    lda $f6e0,y
+    sta $8a
+    lda $e8
+    lsr a
+    lsr a
+    ora $8a
+    tax
+    ldy $f500,x
+    lda $f600,y
+    sta $58
+    lda $f630,y
+    sta $56
+    lda $e8
+    and #3
+    tax
+    lda $f660,y
+    cmp #2
+    bcc short_gate
+    lda $f6b4,x
+    bne lead_volume
+short_gate:
+    lda $f680,x
+lead_volume:
+    sta $5a
+drums:
+    ; Shot, hit, and enemy-attack voices retain channel 0.
+    lda $ec
+    ora $ea
+    bne end
+    lda $e8
+    and #15
+    tax
+    lda $f684,x
+    sta $55
+    lda $f694,x
+    sta $57
+    lda $f6a4,x
+    sta $59
+end:
+    rts
+"""
+
+
+LAST_ROOM = """
+    lda $f8
+    and #3
+    sta $f8
+    lda $80
+    cmp #216
+    bcc settle
+    lda $81
+    cmp #122
+    bcc settle
+    lda $e8
+    lsr a
+    lsr a
+    lsr a
+    and #15
+    tax
+    lda $f6e4,x
+    ora $f8
+    sta $f8
+    lda $93
+    bne settle
+    lda $e0
+    and #16
+    bne settle
+    lda $e8
+    and #63
+    cmp #2
+    bcs settle
+    lda #238
+    sta $93
+    lda #143
+    sta $8f
+    lda #8
+    sta $56
+    sta $58
+    lda #5
+    sta $5a
+    rts
+settle:
+    lda $93
+    cmp #235
+    bcc nothing
+advance:
+    dec $8f
+    dec $8f
+    lda $8f
+    cmp #120
+    bcc spent
+    sec
+    sbc $81
+    clc
+    adc #5
+    cmp #11
+    bcs nothing
+    lda $80
+    sec
+    sbc #238
+    clc
+    adc #7
+    cmp #15
+    bcs nothing
+    lda $e9
+    beq spent
+    dec $e9
+    lda #10
+    sta $ea
+spent:
+    lda #0
+    sta $93
+nothing:
+    rts
+"""
+
+
+def score_bank(assembler):
+    driver = orb_routine(assembler, 0xF400, '\n'.join(
+        line for line in SCORE_TICK.splitlines() if not line.lstrip().startswith(';')))
+    events = []
+    for bar in TOCCATA_BARS:
+        assert len(bar) == 8 and bar[0] is not None
+        for tone in bar:
+            if tone is None:
+                pitch, pulses = events[-1]
+                events[-1] = (pitch, pulses+1)
+            else:
+                events.append((tone,1))
+    keys = list(dict.fromkeys(events))
+    index = bytes(i for event in events for i in [keys.index(event)]*event[1])
+    divisors = bytearray()
+    controls = bytearray()
+    durations = bytearray()
+    for midi,ticks in keys:
+        hz = 440*2**((midi-69)/12)
+        # Put only the pedal on the coarse, growling /31 tone.
+        if midi in (38,50):
+            control,divider = 6,31
+        else:
+            control,divider = 12,6
+            if midi < 61:
+                hz*=2
+        divisor = min(range(32),key=lambda n:abs(31400/(divider*(n+1))/hz-1))
+        divisors.append(divisor)
+        controls.append(control)
+        durations.append(ticks)
+    assert len(index)==256 and len(keys)<=32 and len(driver)<256
+    projector=orb_routine(assembler,0xF730,ORB_PROJECT)
+    room=orb_routine(assembler,0xF480,LAST_ROOM)
+    assert len(projector)<=0x70 and len(room)<=0x80 and len(driver)<=0x80, (len(projector),len(room))
+    program = bytearray(1024)
+    for offset,data in (
+        (0x000,driver),(0x100,index),(0x200,divisors),
+        (0x230,controls),(0x260,durations),
+        (0x280,bytes((11,8,5,0))),
+        (0x284,bytes((8,8,8,8, 8,8,8,8, 8,8,8,8, 8,8,8,8))),
+        (0x294,bytes((22,26,31,31, 3,4,5,5, 13,16,19,22, 4,5,5,5))),
+        (0x2a4,bytes((7,4,2,0, 3,1,0,0, 7,4,2,0, 3,1,0,0))),
+        (0x2b4,bytes((11,9,8,7))),
+        (0x2e0,bytes((0,64,128,192))),
+        (0x2e4,bytes((128,128,0,128,128,128,128,0,0,128,128,128,0,128,128,128))),
+        (0x2f4,bytes((0,192,24,216,3,195,27,219))),
+        (0x300,bytes(255 if y in (0,1,14,15) else 0 for y in range(16))),
+        (0x310,bytes(255 if 5<=y<=10 else 0 for y in range(16))),
+        (0x320,bytes.fromhex('00 00 38 7c 6c 6c 7c 54 7c 44 7c 38 00 00 00 00')),
+        (0x330,projector),(0x080,room),
+    ):
+        program[offset:offset+len(data)] = data
+    return program
+
+
+TITLE = """
+    lda #0
+    sta $49
+    sta $4a
+title_frame:
+    lda #2
+    sta $41
+    sta $40
+    sta $42
+    sta $42
+    sta $42
+    lda #0
+    sta $40
+    ldx #36
+title_blank:
+    sta $42
+    dex
+    bne title_blank
+    ldx #191
+    sta $42
+    sta $41
+title_line:
+    lda $f000,x
+    sta $4d
+    lda $f100,x
+    sta $4e
+    lda $f200,x
+    sta $4f
+    lda $f600,x
+    sta $48
+    nop
+    nop
+    lda $f300,x
+    sta $4d
+    lda $f400,x
+    sta $4e
+    lda $f500,x
+    sta $4f
+    sta $42
+    dex
+    cpx #255
+    bne title_line
+    lda #2
+    sta $41
+    ldx #30
+title_overscan:
+    sta $42
+    dex
+    bne title_overscan
+    bit $4c
+    bmi title_released
+    inc $80
+    bne title_frame
+title_released:
+    lda $80
+    beq title_frame
+    lda #0
+    rts
+"""
+
+LARGE_FONT = {
+    'H': (17,17,17,31,17,17,17), 'A': (14,17,17,31,17,17,17),
+    'N': (17,25,21,19,17,17,17), 'G': (14,17,16,23,17,17,15),
+    'R': (30,17,17,30,20,18,17), '2': (14,17,1,6,8,16,31),
+    '6': (6,8,16,30,17,17,14), '0': (14,17,19,21,25,17,14),
+}
+SMALL_FONT = {
+    'A': (2,5,7,5,5), 'B': (6,5,6,5,6), 'E': (7,4,6,4,7),
+    'F': (7,4,6,4,4), 'H': (5,5,7,5,5), 'I': (2,2,2,2,2),
+    'L': (4,4,4,4,7), 'M': (5,7,7,5,5), 'N': (5,7,7,7,5),
+    'P': (6,5,6,4,4), 'R': (6,5,6,5,5), 'S': (3,4,2,1,6),
+    'T': (7,2,2,2,2), '_': (0,0,0,0,7), ' ': (0,0,0,0,0),
+}
+
+
+def title_bank(assembler):
+    bank=bytearray(2048)
+    def bits(value,width):
+        return [(value>>bit)&1 for bit in range(width-1,-1,-1)]
+
+    def title_row(label,font,width,row):
+        line=[]
+        for char in label:
+            if line:
+                line.append(0)
+            line.extend(bits(font[char][row],width))
+        padding=(40-len(line))//2
+        return [0]*padding+line+[0]*(40-padding-len(line))
+
+    def credit_row(row):
+        narrow = {'I': (1,(1,1,1,1,1)), 'L': (2,(2,2,2,2,3)),
+                  'P': (2,(3,3,3,2,2)), 'B': (2,(2,3,2,3,2))}
+        line=[]
+        for char in 'IMPERISHABLE':
+            if line:
+                line.append(0)
+            width,glyph=narrow.get(char,(3,SMALL_FONT[char]))
+            line.extend(bits(glyph[row],width))
+        assert len(line)<=40
+        padding=(40-len(line))//2
+        return [0]*padding+line+[0]*(40-padding-len(line))
+
+    def playfield(half):
+        return (sum(v<<(4+i) for i,v in enumerate(half[:4])),
+                sum(v<<(7-i) for i,v in enumerate(half[4:12])),
+                sum(v<<i for i,v in enumerate(half[12:])))
+
+    for y in range(192):
+        if 27<=y<62:
+            line=title_row('HANGAR',LARGE_FONT,5,(y-27)//5)
+            color=0x38
+        elif 69<=y<104:
+            line=title_row('2600',LARGE_FONT,5,(y-69)//5)
+            color=0x2c
+        elif 115<=y<130:
+            line=credit_row((y-115)//3)
+            color=0x9c
+        elif 132<=y<147:
+            line=title_row('_NEET',SMALL_FONT,3,(y-132)//3)
+            color=0x9c
+        elif 158<=y<178:
+            line=title_row('PRESS FIRE',SMALL_FONT,3,(y-158)//4)
+            color=0x9a
+        elif y in (16,17,110,111,149,184):
+            line=[0]*3+[1]*34+[0]*3
+            color=0x44
+        else:
+            line=[0]*40
+            color=0
+        row=191-y
+        for table,value in enumerate(playfield(line[:20])+playfield(line[20:])+(color,)):
+            bank[table*256+row]=value
+    code=orb_routine(assembler,0xF700,TITLE)
+    assert len(code)<=256
+    bank[0x700:0x700+len(code)]=code
+    return bank
+
+
+def build():
+    walls = list(room_walls())
+    walls.extend((((13.75,3.73),(14.48,3.73),4),((13.75,4.34),(13.75,3.73),4)))
+    walls.extend((a,b,True) for a,b in LEDGE)
+    for left, top, right, bottom in PILLARS:
+        corners = [(left,top),(right,top),(right,bottom),(left,bottom)]
+        walls.extend((corner,corners[(i+1)%4],2) for i,corner in enumerate(corners))
+    leaves = []
+    for lo,hi in ((-1,5),(5,8.5),(8.5,17)):
+        nodes = []
+        assert partition(list(clipped_leaf_walls(walls,lo,hi)),nodes)==0
+        leaves.append(nodes)
+    poses = []
+    starts, counts, index_lo, index_hi = [], [], [], []
+    for row in range(24):
+        y = (row+.5)*.5-3.25
+        columns = [column for column in range(32) if is_open((column+.5)*.5,y)]
+        if columns:
+            assert columns == list(range(columns[0],columns[-1]+1))
+        starts.append(columns[0] if columns else 0)
+        counts.append(len(columns))
+        index_lo.append(len(poses)&255)
+        index_hi.append(len(poses)>>8)
+        poses.extend(((column+.5)*.5,y) for column in columns)
+    assert len(poses)<=512
+
+    tables = {
+        'ground': (0xF100, bytes((0xF2 if y<24 else 0x04 if y<50 else 0x02) if y<64 else
+                                 (0x02 if y<96 else 0x00) for y in range(128))),
+        'gun_art': (0xF380, bytes([0xFF]*16)+WEAPON),
+        'fire_art': (0xF3B0, bytes([0xFF]*16)+FLASH),
+        'texture': (0xF080, bytes(((0x08 if y in (14,15,30,31,45,46) else 0x04) if y<64 else
+                                  (0xF4 if y%24<2 else 0xF2 if y%24<17 else 0xF6))
+                                  if y%12!=11 else 0x02 for y in range(128))),
+        'hud_frame': (0xF700,b''),
+        'hud_window': (0xF710,b''),
+        'face': (0xF720,b''),
+        'health_bars': (0xF3F8, bytes((0,128,160,168,170,171))),
+        'kill_bars': (0xF6F4,b''),
+        'masks': (0xF6E8, bytes((192,48,12,3,3,12,48,192)*2)),
+        'group_rows': (0xF746,bytes((3,3,2))),
+        'pillar_left': (0xF5CA, bytes(round(p[0]*16) for p in PILLARS)),
+        'pillar_right': (0xF5F0, bytes(round(p[2]*16) for p in PILLARS)),
+        'pillar_top': (0xF5E8, bytes(round((p[1]+3.25)*16) for p in PILLARS)),
+        'pillar_bottom': (0xF5EC, bytes(round((p[3]+3.25)*16) for p in PILLARS)),
+        'first_column': (0xF5D0, bytes(starts)),
+        'rows': (0xF000, bytes((y-64)*8//64 if y>=64 else (63-y)*8//64+8 for y in range(128))),
+        'weapon_tones': (0xF680, bytes([0x36]*16)+WEAPON_TONES),
+        'vx': (0xF6B0,bytes(round(2*cos(h*pi/16))&255 for h in range(32))),
+        'vy': (0xF6D0,bytes(round(2*sin(h*pi/16))&255 for h in range(32))),
+        'target_art': (0xF200,bytes(ENEMY[y-59] if 59<=y<59+len(ENEMY) else 0 for y in range(128))),
+        'row_count': (0xF3E0,bytes(counts)),
+        'first_index_lo': (0xF72E,bytes(index_lo)),
+        'pf1': (0xF4F0,bytes((240 if n&1 else 0)|(15 if n&2 else 0) for n in range(16))),
+        'pf2': (0xF4E0,bytes((15 if n&4 else 0)|(240 if n&8 else 0) for n in range(16))),
+        'first_index_hi': (0xFC40,bytes(index_hi)),
+    }
+    tables['leaf_offsets'] = (0, bytes((0,8,16,8,0,16,16,8,0)))
+    tables['pair_coverage'] = (0,bytes((15 if n&15 else 0)|(240 if n&240 else 0) for n in range(128)))
+    tables['offset_low'] = (0xF6F8,bytes((0xF400+i*28)&255 for i in range(26)))
+    tables['offset_high'] = (0xF713,bytes((0xF400+i*28)>>8 for i in range(26)))
+    switched = {'rows','texture','ground','gun_art','fire_art','target_art','row_count','offset_low','offset_high','health_bars','group_rows','first_index_lo','masks','hud_frame','hud_window','face','kill_bars'}
+    def assemble(labels):
+        for resolving in (False,True):
+            address = 0xF800
+            code = bytearray()
+            for line in SOURCE.splitlines():
+                line = line.strip()
+                if not line:
+                    continue
+                if line.endswith(':'):
+                    labels[line[:-1]]=address
+                    continue
+                parts = line.split()
+                if len(parts)==2 and parts[1]!='a' and parts[1].split(',')[0].split('+')[0].isidentifier():
+                    name,_,index=parts[1].partition(',')
+                    symbol,_,offset=name.partition('+')
+                    target=labels[symbol] if resolving else labels.get(symbol,address)
+                    if offset:
+                        target+=int(offset)
+                    if resolving and parts[0] in {'bcc','bcs','beq','bmi','bne','bpl'}:
+                        assert -128<=target-address-2<=127,line
+                    line=f'{parts[0]} ${target:04x}'+(f',{index}' if index else '')
+                instruction=assembler.assemble(line,address)
+                code.extend(instruction)
+                address+=len(instruction)
+        return code
+
+    assembler=Assembler(MPU(),AddressParser(radix=10))
+    provisional={name:address for name,(address,_) in tables.items() if name in switched}
+    provisional.update({name:0xFF00 for name in tables if name not in switched})
+    size=len(assemble(provisional.copy()))
+    fixed_tables=bytearray()
+    labels={}
+    for name,(address,data) in tables.items():
+        if name not in switched:
+            address=0xF800+size+len(fixed_tables)
+            fixed_tables.extend(data)
+        labels[name]=address
+    code=assemble(labels)
+    assert len(code)==size
+    fixed=bytes(code)+bytes(fixed_tables)
+    assert len(fixed)<=2042,len(fixed)
+    fixed=fixed.ljust(2042,b'\0')+bytes.fromhex('00 f8 00 f8 00 f8')
+    shared=bytearray(2048)
+    hazard=hazard_code(assembler)
+    shared[0x749:0x749+len(hazard)]=hazard
+    shared[0x77a:0x780]=bytes(PATH_TOP)
+    for name in switched:
+        address,data=tables[name]
+        offset=address-0xF000
+        shared[offset:offset+len(data)]=data
+    def sprite(rows,start):
+        data=bytearray(128)
+        pixels=bytes.fromhex(rows)
+        data[start:start+len(pixels)]=pixels
+        return data
+    dry=tables['ground'][1]
+    shared[0x180:0x200]=bytes((0x86 if y%4==0 else 0x84) if y<64 else dry[y] for y in range(128))
+    shared[0x280:0x300]=sprite('ff 81 bd a1 bd 81 81 eb 81 bd bd 81 ff',60)
+    projector=orb_routine(assembler,0xF6A0,ORB_PROJECT)
+    projectile=orb_routine(assembler,0xF780,ORB_TICK)
+    assert len(projectile)<=0x80
+    shared[0x780:0x780+len(projectile)]=projectile
+    shared[0x300:0x380]=sprite('3c 3c 3c 7e 7e 66 7e ff ff e7 c3 00',44)
+    rom=bytearray()
+    for heading in range(32):
+        packets=[]
+        for pose in poses:
+            packet=b''.join(bytes(project_leaf(leaf,pose,heading)) for leaf in leaves)
+            slime_view=pose[0]>=10.4
+            if slime_view:
+                far, middle, near = slime_masks(pose,heading)
+            else:
+                far, near = carpet_masks(pose,heading)
+            packet+=bytes((far,near))
+            angle=heading*pi/16
+            x,y=pose
+            across=sin(angle)
+            window=(across>.2 and y<3.5 and 2.95<x+(3.5-y)*cos(angle)/across<4.25)
+            packet+=bytes((guard_position(pose,heading,walls),middle if slime_view else window))
+            assert len(packet)==28
+            packets.append(packet)
+        assert len(packets)<=26*7
+        for page in range(8):
+            bank=shared.copy()
+            region=b''.join(packets[page*26:(page+1)*26])
+            bank[0x400:0x400+len(region)]=region
+            rom.extend(bank)
+    rom[7*2048+0x400:8*2048]=score_bank(assembler)
+    rom[15*2048:16*2048]=title_bank(assembler)
+    rom[-2048:]=fixed
+    return rom
+
+
+if __name__=='__main__':
+    Path(__file__).with_name('Hangar-2600.3f').write_bytes(build())
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
