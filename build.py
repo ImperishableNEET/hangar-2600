@@ -15,18 +15,38 @@ from py65.utils.addressing import AddressParser
 # TIA I/O uses its $40 mirror. The 3F mapper intercepts writes to $00-$3F.
 SOURCE = """
 reset:
+    ldy #0
+    beq initialize
+soft_reset:
+    ldy #1
+initialize:
     sei
     cld
     ldx #255
     txs
     lda #0
-clear:
+clear_ram:
     sta $00,x
     dex
-    bne clear
+    bmi clear_ram
+    ldx #$6c
+clear_tia:
+    sta $00,x
+    dex
+    cpx #$43
+    bne clear_tia
+    cpy #0
+    beq enter_title
+reset_wait:
+    lda $0284
+    bne reset_wait
+    sta $42
+    sta $42
+    sta $42
+enter_title:
     lda #15
     sta $3f
-    jsr $f700
+    jsr $f6c0
     sta $3f
     lda #5
     sta $e9
@@ -58,33 +78,36 @@ place_gun:
     dey
     bne place_gun
     sta $51
+    lda #$3e
+    sta $47
     lda $e4
     sta $44
     lda $e5
     sta $46
+    ldx $ee
+    cpx #15
+    bcc orb_position_ready
+    ldx #14
+orb_position_ready:
     ldy $e6
     sta $42
 place_target:
     dey
     bne place_target
     sta $50
+    txa
+    tay
     sta $42
-    ldy $ee
 place_fireball:
     dey
     bne place_fireball
     sta $53
-    lda #$3e
-    sta $47
     sta $42
     lda #38
     sta $0296
     lda $95
     cmp #1
     bne blank
-    lda #16
-    sta $9d
-    jsr strip
     jsr finish_view
     lda #0
     sta $95
@@ -97,7 +120,7 @@ blank:
     lda #$f2
 set_wall_light:
     sta $9a
-    lda #$f0
+    lda #0
     sta $4d
     lda #1
     sta $4a
@@ -131,7 +154,7 @@ ceiling_color:
     dey
     jmp texture_line
 texture_line:
-    ldx rows,y
+    ldx wall_scan_rows,y
     lda $a0,x
     sta $4e
     lda $b0,x
@@ -284,7 +307,7 @@ live:
     lda $0282
     and #1
     bne controls
-    jmp reset
+    jmp soft_reset
 controls:
     lda $e9
     bne occupied
@@ -415,6 +438,8 @@ wait_timer:
     lda $0284
     bne wait_timer
     sta $42
+    sta $42
+    sta $42
     jmp frame
 
 enemy:
@@ -526,7 +551,7 @@ load_cell:
     sta $86
     lda offset_high,x
     sta $87
-    ldy #24
+    ldy #16
     lda ($86),y
     sta $e1
     iny
@@ -542,7 +567,6 @@ load_cell:
     iny
     lda ($86),y
     sta $f6
-    jsr order_leaves
     lda $f6
     ldx $80
     cpx #167
@@ -567,14 +591,6 @@ indoor_palette:
     ldx #$80
 palette_offset:
     stx $f4
-    lda $84
-    sta $f0
-    lda $85
-    sta $f1
-    lda $90
-    sta $f2
-    lda $91
-    sta $f3
     lda #2
     sta $95
     rts
@@ -583,115 +599,6 @@ prepare_rows:
     sta $f7
     lda $f4
     sta $96
-    lda $f0
-    sta $84
-    lda $f1
-    sta $85
-    lda $f2
-    sta $90
-    lda $f3
-    sta $91
-    lda #0
-    ldx #7
-clear_rows:
-    sta $a0,x
-    sta $b0,x
-    sta $c0,x
-    sta $d0,x
-    dex
-    bpl clear_rows
-    sta $8a
-    lda #8
-    sta $9d
-strip:
-    lda $8a
-    lsr a
-    tay
-    bcs odd_span
-    lda ($86),y
-    beq pair_middle
-    tax
-    lda pair_coverage,x
-    cmp #255
-    beq commit_pair
-    sta $9b
-    eor #255
-    and ($84),y
-    sta $9a
-    txa
-    ora $9a
-    tax
-    lda pair_coverage,x
-    cmp #255
-    beq commit_pair
-    bne pair_far
-pair_middle:
-    lda ($84),y
-    tax
-    lda pair_coverage,x
-    cmp #255
-    beq commit_pair
-pair_far:
-    eor #255
-    and ($90),y
-    sta $9a
-    txa
-    ora $9a
-    tax
-commit_pair:
-    stx $9b
-    txa
-    and #15
-    jmp span_hit
-odd_span:
-    lda $9b
-    lsr a
-    lsr a
-    lsr a
-    lsr a
-span_hit:
-    sta $88
-    and #7
-    bne solid_strip
-    lda #1
-solid_strip:
-    sta $8b
-    ldx $8a
-    lda masks,x
-    sta $9a
-    lda $88
-    and #8
-    beq full_strip
-    lda $9a
-    lsr a
-    and $9a
-    bne set_strip_mask
-full_strip:
-    lda $9a
-set_strip_mask:
-    sta $8d
-    txa
-    and #12
-    asl a
-    asl a
-    sta $8e
-    tay
-    lda $a0,y
-    eor $8d
-    sta $a0,y
-    lda $8b
-    ora $8e
-    tay
-    lda $a0,y
-    eor $8d
-    sta $a0,y
-next_strip:
-    inc $8a
-    lda $8a
-    cmp $9d
-    beq strips_done
-    jmp strip
-strips_done:
     lda #1
     sta $95
     rts
@@ -899,38 +806,51 @@ armor_visible:
 
 
 finish_view:
-    lda #0
-    ldx #248
-prefix_left1:
-    eor $a8,x
+    ldy #0
+    ldx #0
+load_wall_row:
+    lda ($86),y
+    pha
+    and #15
+    tay
+    lda wall_forward,y
+    sta $a0,x
     sta $a8,x
+    pla
+    lsr a
+    lsr a
+    lsr a
+    lsr a
+    tay
+    lda wall_reverse,y
     sta $b0,x
-    inx
-    bne prefix_left1
-    lda #0
-    ldx #248
-prefix_left2:
-    eor $b8,x
     sta $b8,x
+    txa
+    asl a
+    tay
+    iny
+    lda ($86),y
+    pha
+    and #15
+    tay
+    lda wall_forward,y
     sta $c0,x
-    inx
-    bne prefix_left2
-    lda #0
-    ldx #248
-prefix_right2:
-    eor $c8,x
     sta $c8,x
+    pla
+    lsr a
+    lsr a
+    lsr a
+    lsr a
+    tay
+    lda wall_reverse,y
     sta $d0,x
-    inx
-    bne prefix_right2
-    lda #0
-    ldx #248
-prefix_right1:
-    eor $d8,x
     sta $d8,x
-    sta $e0,x
     inx
-    bne prefix_right1
+    txa
+    asl a
+    tay
+    cpx #8
+    bne load_wall_row
     jmp carpet_rows
 door_rows:
     lda $89
@@ -948,41 +868,6 @@ shutter:
     cpx $ef
     bcs shutter
 door_done:
-    rts
-
-order_leaves:
-    lda $80
-    ldx #0
-    cmp #136
-    bcs far_cell
-    cmp #80
-    bcc leaf_order
-    ldx #3
-    bne leaf_order
-far_cell:
-    ldx #6
-leaf_order:
-    lda leaf_offsets+2,x
-    jsr add_leaf
-    sta $90
-    sty $91
-    lda leaf_offsets+1,x
-    jsr add_leaf
-    sta $84
-    sty $85
-    lda leaf_offsets,x
-    jsr add_leaf
-    sta $86
-    sty $87
-    rts
-add_leaf:
-    clc
-    adc $86
-    pha
-    lda $87
-    adc #0
-    tay
-    pla
     rts
 
 """
@@ -1105,7 +990,7 @@ def project(wall, pose, heading, column):
     if distance<=.05 or not -1e-8<=fraction<=1+1e-8:
         return 0
     if ledge == 3:
-        return 1
+        return min(4,max(1,round(2.5/distance)))
     if ledge == 4:
         return min(4,max(1,round(7/distance)))
     if ledge == 1:
@@ -1115,7 +1000,7 @@ def project(wall, pose, heading, column):
     if 1.50 <= y <= 3.50 and 4.31 <= x < 7.70:
         # A lower viewing height exposes more wall as the tread drops away.
         scale *= 1.05 if x<4.65 else 1.11 if x<4.96 else 1.17 if x<5.24 else 1.24
-    return min(8,max(1,round(scale*.65/distance)))
+    return min(8,max(1,round(scale*.48/distance)))
 
 
 def clipped_leaf_walls(walls, left, right):
@@ -1150,15 +1035,24 @@ def project_leaf(leaf, pose, heading):
         for wall in ordered:
             height = project(wall,pose,heading,strip)
             if height and wall[2] != 1:
-                hits.append((min(height,7),wall))
+                hits.append(height)
                 break
         else:
-            hits.append((0,None))
-    for strip in range(0,16,2):
-        height,face = hits[strip]
-        other,_ = hits[strip+1]
-        seam = bool(height and strip and hits[strip-1][1] != face)
-        yield height | (8 if seam else 0) | (other << 4)
+            hits.append(0)
+    return hits
+
+
+def wall_rows(leaves, pose, heading):
+    # Preserve the runtime BSP's near/middle/far leaf order at this pose.
+    x = pose[0]
+    order = (0, 1, 2) if x < 5 else (1, 0, 2) if x < 8.5 else (2, 1, 0)
+    candidates = [project_leaf(leaves[i], pose, heading) for i in order]
+    heights = [next((height for height in strip if height), 1)
+               for strip in zip(*candidates)]
+    # One occupancy bit per strip. Each row applies at the same distance
+    # above and below the fixed horizon. The TIA expands each bit to two.
+    return bytes(sum((height > row) << bit for bit, height in enumerate(half))
+                 for row in range(8) for half in (heights[:8], heights[8:]))
 
 
 def guard_position(pose, heading, walls):
@@ -1292,8 +1186,11 @@ def orb_routine(assembler, start, lines):
                 labels[line[:-1]] = address
                 continue
             parts = line.split()
-            if parts[0] in ('bcc','bcs','beq','bne','bmi','bpl'):
-                line = f'{parts[0]} ${labels.get(parts[1],address):04x}'
+            if parts[0] in ('bcc','bcs','beq','bne','bmi','bpl','jmp') and parts[1].isidentifier():
+                target = labels.get(parts[1],address)
+                if resolving and parts[0] != 'jmp':
+                    assert -128 <= target-address-2 <= 127,line
+                line = f'{parts[0]} ${target:04x}'
             instruction = assembler.assemble(line,address)
             code.extend(instruction)
             address += len(instruction)
@@ -1677,10 +1574,16 @@ def score_bank(assembler):
     return program
 
 
+# The two TIA player latches allow six adjacent eight-pixel copies.
+# Centered 48-pixel timing follows the Staugas score technique.
+# https://bumbershootsoft.wordpress.com/2018/09/24/atari-2600-a-48px-kernel/
 TITLE = """
     lda #0
     sta $49
     sta $4a
+    lda #1
+    sta $65
+    sta $66
 title_frame:
     lda #2
     sta $41
@@ -1690,7 +1593,25 @@ title_frame:
     sta $42
     lda #0
     sta $40
-    ldx #36
+    sta $42
+    lda #3
+    sta $44
+    sta $45
+    lda #$9c
+    sta $46
+    sta $47
+    sta $6b
+    lda #$80
+    sta $60
+    lda #$90
+    sta $61
+    bit $81
+    nop
+    sta $50
+    sta $51
+    sta $42
+    sta $6a
+    ldx #34
 title_blank:
     sta $42
     dex
@@ -1717,11 +1638,56 @@ title_line:
     sta $4f
     sta $42
     dex
-    cpx #255
+    cpx #79
     bne title_line
+    lda #0
+    sta $4d
+    sta $4e
+    sta $4f
+    lda #40
+    sta $83
+    ldy #78
+    sty $82
+title_text:
+    lda $f000,y
+    sta $42
+    sta $5b
+    lda $f100,y
+    sta $5c
+    lda $f200,y
+    sta $5b
+    lda $f300,y
+    sta $81
+    ldx $f400,y
+    lda $f500,y
+    ldy $81
+    bit $81
+    nop
+    nop
+    sty $5c
+    stx $5b
+    sta $5c
+    sta $5b
+    dec $82
+    ldy $82
+    cpy $83
+    bne title_text
+    tya
+    bmi title_text_done
+    sta $42
+    lda #$2c
+    sta $46
+    sta $47
+    lda #255
+    sta $83
+    dec $82
+    ldy $82
+    bne title_text
+title_text_done:
     lda #2
     sta $41
-    ldx #30
+    sta $42
+    ldx #23
 title_overscan:
     sta $42
     dex
@@ -1729,11 +1695,25 @@ title_overscan:
     bit $4c
     bmi title_released
     inc $80
-    bne title_frame
+    jmp title_keep_waiting
 title_released:
     lda $80
-    beq title_frame
+    bne title_start_game
+title_keep_waiting:
+    ldx #6
+title_idle:
+    sta $42
+    dex
+    bne title_idle
+    jmp title_frame
+title_start_game:
     lda #0
+    sta $65
+    sta $66
+    sta $6b
+    sta $44
+    sta $82
+    sta $83
     rts
 """
 
@@ -1743,12 +1723,15 @@ LARGE_FONT = {
     'R': (30,17,17,30,20,18,17), '2': (14,17,1,6,8,16,31),
     '6': (6,8,16,30,17,17,14), '0': (14,17,19,21,25,17,14),
 }
-SMALL_FONT = {
-    'A': (2,5,7,5,5), 'B': (6,5,6,5,6), 'E': (7,4,6,4,7),
-    'F': (7,4,6,4,4), 'H': (5,5,7,5,5), 'I': (2,2,2,2,2),
-    'L': (4,4,4,4,7), 'M': (5,7,7,5,5), 'N': (5,7,7,7,5),
-    'P': (6,5,6,4,4), 'R': (6,5,6,5,5), 'S': (3,4,2,1,6),
-    'T': (7,2,2,2,2), '_': (0,0,0,0,7), ' ': (0,0,0,0,0),
+# Four-pixel cells, with an integrated blank column where possible.
+TEXT_FONT = {
+    'A': (4,10,14,10,10), 'B': (12,10,12,10,12),
+    'E': (14,8,12,8,14), 'F': (14,8,12,8,8), 'H': (10,10,14,10,10),
+    'I': (14,4,4,4,14), 'L': (8,8,8,8,14), 'M': (9,15,15,9,9),
+    'N': (9,13,11,9,9), 'P': (12,10,12,8,8), 'R': (12,10,12,10,10),
+    'S': (6,8,4,2,12), 'T': (14,4,4,4,4), '_': (0,0,0,0,14),
+    ' ': (0,0,0,0,0), '0': (4,10,10,10,4),
+    '2': (12,2,4,8,14), '6': (6,8,12,10,4),
 }
 
 
@@ -1766,41 +1749,19 @@ def title_bank(assembler):
         padding=(40-len(line))//2
         return [0]*padding+line+[0]*(40-padding-len(line))
 
-    def credit_row(row):
-        narrow = {'I': (1,(1,1,1,1,1)), 'L': (2,(2,2,2,2,3)),
-                  'P': (2,(3,3,3,2,2)), 'B': (2,(2,3,2,3,2))}
-        line=[]
-        for char in 'IMPERISHABLE':
-            if line:
-                line.append(0)
-            width,glyph=narrow.get(char,(3,SMALL_FONT[char]))
-            line.extend(bits(glyph[row],width))
-        assert len(line)<=40
-        padding=(40-len(line))//2
-        return [0]*padding+line+[0]*(40-padding-len(line))
-
     def playfield(half):
         return (sum(v<<(4+i) for i,v in enumerate(half[:4])),
                 sum(v<<(7-i) for i,v in enumerate(half[4:12])),
                 sum(v<<i for i,v in enumerate(half[12:])))
 
-    for y in range(192):
+    for y in range(112):
         if 27<=y<62:
             line=title_row('HANGAR',LARGE_FONT,5,(y-27)//5)
             color=0x38
         elif 69<=y<104:
             line=title_row('2600',LARGE_FONT,5,(y-69)//5)
             color=0x2c
-        elif 115<=y<130:
-            line=credit_row((y-115)//3)
-            color=0x9c
-        elif 132<=y<147:
-            line=title_row('_NEET',SMALL_FONT,3,(y-132)//3)
-            color=0x9c
-        elif 158<=y<178:
-            line=title_row('PRESS FIRE',SMALL_FONT,3,(y-158)//4)
-            color=0x9a
-        elif y in (16,17,110,111,149,184):
+        elif y in (16,17,110,111):
             line=[0]*3+[1]*34+[0]*3
             color=0x44
         else:
@@ -1809,9 +1770,29 @@ def title_bank(assembler):
         row=191-y
         for table,value in enumerate(playfield(line[:20])+playfield(line[20:])+(color,)):
             bank[table*256+row]=value
-    code=orb_routine(assembler,0xF700,TITLE)
-    assert len(code)<=256
-    bank[0x700:0x700+len(code)]=code
+    for label, start, stretch in (
+        ('IMPERISHABLE', 116, 3), ('_NEET', 134, 3),
+        ('PRESS FIRE', 156, 3), ('2026', 178, 2),
+    ):
+        for y in range(start, start+5*stretch):
+            glyph_row = (y-start)//stretch
+            line = []
+            for i, char in enumerate(label):
+                glyph = bits(TEXT_FONT[char][glyph_row],4)
+                # Borrow the second I's blank column for spacing after the M.
+                if label == 'IMPERISHABLE' and i == 5:
+                    glyph.pop()
+                line.extend(glyph)
+                if char in 'MN':
+                    line.append(0)
+            assert len(line) <= 48
+            padding = (48-len(line))//2
+            line = [0]*padding+line+[0]*(48-padding-len(line))
+            for i in range(6):
+                bank[i*256+191-y] = sum(bit<<(7-j) for j,bit in enumerate(line[i*8:i*8+8]))
+    code=orb_routine(assembler,0xF6C0,TITLE)
+    assert len(code)<=0x140
+    bank[0x6c0:0x6c0+len(code)]=code
     return bank
 
 
@@ -1846,7 +1827,7 @@ def build():
                                  (0x02 if y<96 else 0x00) for y in range(128))),
         'gun_art': (0xF380, bytes([0xFF]*16)+WEAPON),
         'fire_art': (0xF3B0, bytes([0xFF]*16)+FLASH),
-        'texture': (0xF080, bytes(((0x08 if y in (14,15,30,31,45,46) else 0x04) if y<64 else
+        'texture': (0xF080, bytes(((0xF4 if y%16 in (0,1) else 0xF2) if y<64 else
                                   (0xF4 if y%24<2 else 0xF2 if y%24<17 else 0xF6))
                                   if y%12!=11 else 0x02 for y in range(128))),
         'hud_frame': (0xF700,b''),
@@ -1854,13 +1835,18 @@ def build():
         'face': (0xF720,b''),
         'health_bars': (0xF3F8, bytes((0,128,160,168,170,171))),
         'kill_bars': (0xF6F4,b''),
-        'masks': (0xF6E8, bytes((192,48,12,3,3,12,48,192)*2)),
+        'wall_forward': (0, bytes(sum(192 >> (2*i) for i in range(4) if n & (1 << i)) for n in range(16))),
+        'wall_reverse': (0, bytes(sum(3 << (2*i) for i in range(4) if n & (1 << i)) for n in range(16))),
         'group_rows': (0xF746,bytes((3,3,2))),
         'pillar_left': (0xF5CA, bytes(round(p[0]*16) for p in PILLARS)),
         'pillar_right': (0xF5F0, bytes(round(p[2]*16) for p in PILLARS)),
         'pillar_top': (0xF5E8, bytes(round((p[1]+3.25)*16) for p in PILLARS)),
         'pillar_bottom': (0xF5EC, bytes(round((p[3]+3.25)*16) for p in PILLARS)),
         'first_column': (0xF5D0, bytes(starts)),
+        # Alternate the wall-only raster with the lower rows that combine
+        # the same wall silhouette and the floor pattern. Set wall pixels
+        # always win over the blue/green background in both rasters.
+        'wall_scan_rows': (0xF620,bytes((y-64 if y>=64 else 63-y)//8 for y in range(128))),
         'rows': (0xF000, bytes((y-64)*8//64 if y>=64 else (63-y)*8//64+8 for y in range(128))),
         'weapon_tones': (0xF680, bytes([0x36]*16)+WEAPON_TONES),
         'vx': (0xF6B0,bytes(round(2*cos(h*pi/16))&255 for h in range(32))),
@@ -1872,11 +1858,9 @@ def build():
         'pf2': (0xF4E0,bytes((15 if n&4 else 0)|(240 if n&8 else 0) for n in range(16))),
         'first_index_hi': (0xFC40,bytes(index_hi)),
     }
-    tables['leaf_offsets'] = (0, bytes((0,8,16,8,0,16,16,8,0)))
-    tables['pair_coverage'] = (0,bytes((15 if n&15 else 0)|(240 if n&240 else 0) for n in range(128)))
-    tables['offset_low'] = (0xF6F8,bytes((0xF400+i*28)&255 for i in range(26)))
-    tables['offset_high'] = (0xF713,bytes((0xF400+i*28)>>8 for i in range(26)))
-    switched = {'rows','texture','ground','gun_art','fire_art','target_art','row_count','offset_low','offset_high','health_bars','group_rows','first_index_lo','masks','hud_frame','hud_window','face','kill_bars'}
+    tables['offset_low'] = (0xF6F8,bytes((0xF400+i*20)&255 for i in range(26)))
+    tables['offset_high'] = (0xF713,bytes((0xF400+i*20)>>8 for i in range(26)))
+    switched = {'wall_scan_rows','rows','texture','ground','gun_art','fire_art','target_art','row_count','offset_low','offset_high','health_bars','group_rows','first_index_lo','hud_frame','hud_window','face','kill_bars'}
     def assemble(labels):
         for resolving in (False,True):
             address = 0xF800
@@ -1944,7 +1928,7 @@ def build():
     for heading in range(32):
         packets=[]
         for pose in poses:
-            packet=b''.join(bytes(project_leaf(leaf,pose,heading)) for leaf in leaves)
+            packet=wall_rows(leaves,pose,heading)
             slime_view=pose[0]>=10.4
             if slime_view:
                 far, middle, near = slime_masks(pose,heading)
@@ -1956,7 +1940,7 @@ def build():
             across=sin(angle)
             window=(across>.2 and y<3.5 and 2.95<x+(3.5-y)*cos(angle)/across<4.25)
             packet+=bytes((guard_position(pose,heading,walls),middle if slime_view else window))
-            assert len(packet)==28
+            assert len(packet)==20
             packets.append(packet)
         assert len(packets)<=26*7
         for page in range(8):
