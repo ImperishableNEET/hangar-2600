@@ -4,7 +4,17 @@
 
 A **Doom E1M1 Demake** for the stock Atari 2600. Explore the blue-carpeted hangar, climb to the green armor, cross the slime, and reach the exit switch beyond the dark room.
 
-[Download the Atari 2600 ROM](Hangar-2600.3f) · [Watch the gameplay video](Hangar-2600.mp4)
+[**Watch the gameplay video with sound**](Hangar-2600.mp4) · [Download the Atari 2600 ROM](Hangar-2600.3f)
+
+## Screenshots
+
+| Title screen | Starting room |
+| --- | --- |
+| ![Hangar 2600 title screen with creator credit](screenshots/title-screen.png) | ![Four pillars, sunken blue carpet, and computer panels](screenshots/starting-room.png) |
+| **Slime crossing** | **Dark room** |
+| ![Ledge enemy above the green slime and zigzag walkway](screenshots/slime-crossing.png) | ![The last imp in the dark room](screenshots/dark-room.png) |
+
+Captured from the Atari 2600 ROM running in Stella.
 
 ## Play
 
