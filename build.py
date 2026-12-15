@@ -71,9 +71,6 @@ start_game:
     sta $97
     jsr camera
     jsr enemy
-    lda $f3
-    bne frame
-    sta $42
 frame:
     lda #2
     sta $41
@@ -203,8 +200,9 @@ gun_floor:
     lda #$02
 set_gun_floor:
     sta $49
-    jsr weapon_bob
-    ldy #47
+    jsr $f440
+    jsr $f708
+    ldy #39
 gun:
     lda weapon_tones,y
     sta $47
@@ -612,14 +610,21 @@ redraw:
     lda $82
     sta $94
     asl a
-    ora #64
+    adc $94
+    adc #64
     tax
     lda $84
-    cmp #90
+bank_cell:
+    cmp #60
     bcc load_cell
-    sbc #90
+    sbc #60
     inx
+    bne bank_cell
 load_cell:
+    cpx #255
+    bne select_view
+    ldx #62
+select_view:
     stx $3f
     stx $8e
     tax
@@ -627,7 +632,7 @@ load_cell:
     sta $86
     lda $f060,x
     sta $87
-    ldy #16
+    ldy #24
     lda ($86),y
     sta $e1
     iny
@@ -841,21 +846,6 @@ panels_show:
     jmp panel_sprite
 no_guard:
     rts
-weapon_bob:
-    lda #5
-    ldx $ec
-    bne store_bob
-    lda $f2
-    and #$30
-    eor #$30
-    beq store_bob
-    lda $e8
-    lsr a
-    lsr a
-    and #3
-store_bob:
-    sta $88
-    rts
 locate:
     lda $91
     lsr a
@@ -943,7 +933,6 @@ load_wall_row:
     tay
     lda wall_forward,y
     sta $a0,x
-    sta $a8,x
     pla
     lsr a
     lsr a
@@ -952,7 +941,6 @@ load_wall_row:
     tay
     lda wall_reverse,y
     sta $b0,x
-    sta $b8,x
     txa
     asl a
     tay
@@ -963,7 +951,6 @@ load_wall_row:
     tay
     lda wall_forward,y
     sta $c0,x
-    sta $c8,x
     pla
     lsr a
     lsr a
@@ -972,13 +959,24 @@ load_wall_row:
     tay
     lda wall_reverse,y
     sta $d0,x
-    sta $d8,x
     inx
     txa
     asl a
     tay
-    cpx #8
+    cpx #12
     bne load_wall_row
+    ldx #3
+copy_floor:
+    lda $a4,x
+    sta $ac,x
+    lda $b4,x
+    sta $bc,x
+    lda $c4,x
+    sta $cc,x
+    lda $d4,x
+    sta $dc,x
+    dex
+    bpl copy_floor
     ldx $f5
     stx $3f
     jmp carpet_rows
@@ -1004,7 +1002,7 @@ door_done:
 
 # Original eight-bit silhouettes, ordered from the bottom of the screen upward.
 ENEMY = bytes.fromhex('66 66 66 24 3c 3c 3c 7e ff db db ff 7e 3c 3c 7e 5a 7e 7e 00')
-WEAPON = bytes.fromhex('ff ff ff ff ff 7e 7e 7e 3c 3c 3c 3c 3c 3c 3c 3c 3c 3c 3c 3c 18 18 18 18 18 18 08 00 00 00 00 00')
+WEAPON = bytes.fromhex('7e 7e 3c 3c 3c 3c 3c 3c 18 18 18 18 08 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00')
 FLASH = WEAPON[:15] + bytes.fromhex('18 18 18 3c 3c 7e ff 7e 3c 18 5a 18 00 10 00 00 00')
 WEAPON_TONES = bytes([0x36]*7 + [0x04,0x06]*7 + [0x08]*5 + [0x0c]*2 + [0x2e]*4)
 
@@ -1176,7 +1174,9 @@ def project_leaf(leaf, pose, heading):
         for wall in ordered:
             edges = project(wall,pose,heading,strip)
             if edges:
-                hits.append(edges)
+                a,b,material = wall
+                dark_side = material == 2 and abs(b[1]-a[1]) < abs(b[0]-a[0])
+                hits.append((*edges,dark_side))
                 break
         else:
             hits.append(0)
@@ -1188,12 +1188,15 @@ def wall_rows(leaves, pose, heading):
     x = pose[0]
     order = (0, 1, 2) if x < 5 else (1, 0, 2) if x < 8.5 else (2, 1, 0)
     candidates = [project_leaf(leaves[i], pose, heading) for i in order]
-    bounds = [next((edges for edges in strip if edges), (0,0))
+    bounds = [next((edges for edges in strip if edges), (0,0,False))
               for strip in zip(*candidates)]
-    # Four upper and four lower bands, packed as two eight-strip masks each.
-    return bytes(sum((edges[edge] > row) << bit for bit, edges in enumerate(half))
-                 for edge in (0,1) for row in range(4)
-                 for half in (bounds[:8],bounds[8:]))
+    # Keep full silhouettes on the main scanlines. On alternating upper
+    # scanlines, omit the side faces to dither them against the background.
+    bands = [(edge,row,False) for edge in (0,1) for row in range(4)]
+    bands += [(0,row,True) for row in range(4)]
+    return bytes(sum((edges[edge] > row and not (shade and edges[2])) << bit
+                     for bit, edges in enumerate(half))
+                 for edge,row,shade in bands for half in (bounds[:8],bounds[8:]))
 
 
 def guard_position(pose, heading, walls):
@@ -2170,7 +2173,7 @@ result_delay:
 result_done:
     ldx $e9
     bne result_return
-    lda #25
+    lda #26
     sta $0296
 result_return:
     rts
@@ -2352,6 +2355,49 @@ def wall_band(distance):
     return sum(distance >= edge for edge in (8,16,32))
 
 
+WEAPON_BOB = """
+    lda #5
+    ldx $ec
+    bne store_bob
+    lda $f2
+    and #$30
+    eor #$30
+    beq store_bob
+    lda $e8
+    lsr a
+    lsr a
+    and #3
+store_bob:
+    sta $88
+    rts
+"""
+
+FLOOR_EXTENSION = """
+    lda #$06
+    sta $48
+    ldx #8
+floor_extension_line:
+    sta $42
+    lda $af
+    sta $4e
+    lda $bf
+    sta $4f
+    ldy #5
+floor_extension_delay:
+    dey
+    bne floor_extension_delay
+    lda $cf
+    sta $4f
+    lda $df
+    sta $4e
+    dex
+    bne floor_extension_line
+    lda #0
+    sta $4e
+    sta $4f
+    rts
+"""
+
 def build():
     walls = list(room_walls())
     walls.extend((((13.75,3.73),(14.48,3.73),4),((13.75,4.34),(13.75,3.73),4)))
@@ -2381,8 +2427,8 @@ def build():
         'door_trim': (0xF6F0,bytes((224,208,160,80,160,208,224))),
         'ground': (0xF100, bytes((0xF2 if y<22 else 0x0e if y<25 else 0x04 if y<50 else 0x02) if y<64 else
                                  (0x02 if y<96 else 0x00) for y in range(128))),
-        'gun_art': (0xF380, bytes([0xFF]*16)+WEAPON),
-        'fire_art': (0xF3B0, bytes([0xFF]*16)+FLASH),
+        'gun_art': (0xF380, bytes([0x7e]*16)+WEAPON),
+        'fire_art': (0xF3B0, bytes([0x7e]*16)+FLASH),
         'texture': (0xF080, bytes(((0xF4 if y%16 in (0,1) else 0xF2 if y>=24 else 0xF6) if y<64 else
                                   (0xF2 if y<80 else 0xF6 if y in (80,81) else 0xF4 if y<96 else 0xF8 if y in (96,97,112,113) else 0xF4 if y<112 else 0xF6))
                                   if y%12!=11 else 0x02 for y in range(128))),
@@ -2404,7 +2450,7 @@ def build():
         # Alternate the wall-only raster with the lower rows that combine
         # the same wall silhouette and the floor pattern. Set wall pixels
         # always win over the blue/green background in both rasters.
-        'wall_scan_rows': (0xF620,bytes(wall_band(y-64) if y>=64 else 4+wall_band(63-y) for y in range(128))),
+        'wall_scan_rows': (0xF620,bytes(8+wall_band(y-64) if y>=64 else 4+wall_band(63-y) for y in range(128))),
         'rows': (0xF000, bytes(wall_band(y-64) if y>=64 else 12+wall_band(63-y) for y in range(128))),
         'weapon_tones': (0xF680, bytes([0x36]*16)+WEAPON_TONES),
         # Cosine uses the same sine table, starting sixteen headings later.
@@ -2467,6 +2513,11 @@ def build():
         fixed[address+59:address+59+len(art)] = art
     fixed=bytes(fixed)+bytes.fromhex('00 f8 00 f8 00 f8')
     shared=bytearray(2048)
+    floor_extension=orb_routine(assembler,0xF440,FLOOR_EXTENSION)
+    shared[0x440:0x440+len(floor_extension)]=floor_extension
+    bob=orb_routine(assembler,0xF708,WEAPON_BOB)
+    assert len(bob)<=0x26
+    shared[0x708:0x708+len(bob)]=bob
     hazard=hazard_code(assembler)
     shared[0x749:0x749+len(hazard)]=hazard
     shared[0x77a:0x780]=bytes(PATH_TOP)
@@ -2506,15 +2557,16 @@ def build():
             across=sin(angle)
             window=(across>.2 and y<3.5 and 2.95<x+(3.5-y)*cos(angle)/across<4.25)
             packet+=bytes((guard_position(pose,heading,walls),middle if slime_view else window))
-            assert len(packet)==20
+            assert len(packet)==28
             packets.append(packet)
         assert len(packets)<=180
-        for page in range(2):
-            offset=(64+2*heading+page)*2048
-            addresses=[0xf0c0+i*20 for i in range(90)]
-            rom[offset:offset+90]=bytes(address&255 for address in addresses)
-            rom[offset+0x60:offset+0x60+90]=bytes(address>>8 for address in addresses)
-            records=b''.join(packets[page*90:(page+1)*90])
+        for page in range(3):
+            bank=64+3*heading+page
+            offset=(62 if bank==255 else bank)*2048
+            addresses=[0xf0c0+i*28 for i in range(60)]
+            rom[offset:offset+60]=bytes(address&255 for address in addresses)
+            rom[offset+0x60:offset+0x60+60]=bytes(address>>8 for address in addresses)
+            records=b''.join(packets[page*60:(page+1)*60])
             rom[offset+0xc0:offset+0xc0+len(records)]=records
     rom[7*2048+0x400:8*2048]=score_bank(assembler)
     interaction_audio=orb_routine(assembler,0xF3C0,INTERACTION_AUDIO)
