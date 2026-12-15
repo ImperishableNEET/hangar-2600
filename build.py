@@ -63,6 +63,9 @@ enter_title:
     sta $97
     jsr camera
     jsr enemy
+    lda $f3
+    bne frame
+    sta $42
 frame:
     lda #2
     sta $41
@@ -363,7 +366,7 @@ health_check:
     jmp show_results
 occupied:
     lda $e8
-    and #3
+    and #1
     bne walk
     lda $f2
     and #$40
@@ -377,7 +380,7 @@ right:
     inc $82
 clamp_turn:
     lda $82
-    and #31
+    and #63
     sta $82
 walk:
     lda $f2
@@ -387,7 +390,7 @@ walk:
     and #$20
     bne target
     lda $82
-    eor #16
+    eor #32
     jmp velocity
 forward:
     lda $82
@@ -519,13 +522,13 @@ enemy:
     lda #9
     sta $e6
     lda $82
-    cmp #6
+    cmp #12
     bcc east_view
-    cmp #22
+    cmp #44
     bcc opened_view
-    cmp #27
+    cmp #54
     bcc stair_view
-    cmp #30
+    cmp #60
     bcc opened_view
 east_view:
     lda $80
@@ -601,23 +604,20 @@ redraw:
     lda $82
     sta $94
     asl a
-    asl a
-    asl a
+    ora #64
     tax
     lda $84
-bank_cell:
-    cmp #26
+    cmp #90
     bcc load_cell
-    sbc #26
+    sbc #90
     inx
-    bne bank_cell
 load_cell:
     stx $3f
-    stx $f5
+    stx $8e
     tax
-    lda offset_low,x
+    lda $f000,x
     sta $86
-    lda offset_high,x
+    lda $f060,x
     sta $87
     ldy #16
     lda ($86),y
@@ -635,7 +635,8 @@ load_cell:
     iny
     lda ($86),y
     sta $f6
-    lda $f6
+    ldx $f5
+    stx $3f
     ldx $80
     cpx #167
     bcc regular_palette
@@ -792,6 +793,8 @@ live_pose:
     and #16
     beq enemy_pose_ready
 attack_pose:
+    lda #16
+    sta $9e
     lda #$ff
     bne set_enemy_pose
 enemy_pose_ready:
@@ -820,9 +823,9 @@ panel_view:
     cmp #109
     bcs no_guard
     lda $82
-    cmp #3
+    cmp #6
     bcc panels_show
-    cmp #31
+    cmp #62
     bcc no_guard
 panels_show:
     jmp panel_sprite
@@ -919,6 +922,8 @@ armor_visible:
 
 
 finish_view:
+    ldx $8e
+    stx $3f
     ldy #0
     ldx #0
 load_wall_row:
@@ -964,6 +969,8 @@ load_wall_row:
     tay
     cpx #8
     bne load_wall_row
+    ldx $f5
+    stx $3f
     jmp carpet_rows
 door_rows:
     lda $89
@@ -1089,7 +1096,7 @@ def partition(walls, nodes):
 def project(wall, pose, heading, column):
     """Generate a segment's screen-space coverage and height for one column."""
     a,b,ledge = wall
-    angle = heading*pi/16
+    angle = heading*pi/32
     offset = (column-7.5)*.09
     dx,dy = cos(angle),sin(angle)
     direction = (dx-offset*dy,dy+offset*dx)
@@ -1184,7 +1191,7 @@ def guard_position(pose, heading, walls):
         target=(14.875,5.72)
     else:
         target=(14.40,3.83) if pose[0]>=10.75 else (10.78,3.56)
-    angle = heading*pi/16
+    angle = heading*pi/32
     dx,dy = cos(angle),sin(angle)
     rx,ry = delta(target,pose)
     depth = rx*dx+ry*dy
@@ -1226,7 +1233,7 @@ def is_slime(x,y):
 
 
 def slime_masks(pose, heading):
-    angle = heading*pi/16
+    angle = heading*pi/32
     dx,dy = cos(angle),sin(angle)
     for distance in (3.45,2.20,1.28):
         mask = 0
@@ -1268,9 +1275,9 @@ def hazard_code(assembler):
 
 def carpet_masks(pose, heading):
     """Sample the carpeted floor and stair treads in three depth bands."""
-    angle = heading*pi/16
+    angle = heading*pi/32
     dx, dy = cos(angle), sin(angle)
-    if 22 <= heading <= 26 and 3.0 <= pose[0] <= 5.5:
+    if 44 <= heading < 54 and 3.0 <= pose[0] <= 5.5:
         regions = (
             (1.13, 3.48, 4.94, -0.84, -0.17),
             (1.05, 3.32, 5.10, -0.17, 0.76),
@@ -1330,9 +1337,9 @@ ORB_PROJECT = """
     bcs south_orb
     lda $82
     clc
-    adc #4
-    and #31
-    cmp #9
+    adc #8
+    and #63
+    cmp #18
     bcs hide
     lda $93
     sec
@@ -1374,8 +1381,8 @@ obscure:
 south_orb:
     lda $82
     sec
-    sbc #4
-    cmp #9
+    sbc #8
+    cmp #18
     bcs hide
     lda $8f
     sec
@@ -2270,9 +2277,9 @@ SHOT_AND_SECRET = """
     cmp #49
     bcs fire_shot
     lda $82
-    cmp #22
+    cmp #44
     bcc fire_shot
-    cmp #27
+    cmp #54
     bcs fire_shot
     lda $e0
     and #32
@@ -2385,17 +2392,16 @@ def build():
         'wall_scan_rows': (0xF620,bytes(wall_band(y-64) if y>=64 else 4+wall_band(63-y) for y in range(128))),
         'rows': (0xF000, bytes(wall_band(y-64) if y>=64 else 12+wall_band(63-y) for y in range(128))),
         'weapon_tones': (0xF680, bytes([0x36]*16)+WEAPON_TONES),
-        'vx': (0xF6A0,bytes(round(2*cos(h*pi/16))&255 for h in range(32))),
-        'vy': (0xF6C0,bytes(round(2*sin(h*pi/16))&255 for h in range(32))),
+        # Cosine uses the same sine table, starting sixteen headings later.
+        'vx': (0xF6B0,b''),
+        'vy': (0xF6A0,bytes(round(2*sin(h*pi/32))&255 for h in range(80))),
         'target_art': (0xF200,bytes(ENEMY[y-59] if 59<=y<59+len(ENEMY) else 0 for y in range(128))),
         'row_count': (0xF3E0,bytes(counts)),
         'first_index_lo': (0xF72E,bytes(index_lo)),
         'pf1': (0xF608,bytes((240 if n&1 else 0)|(15 if n&2 else 0) for n in range(16))),
-        'pf2': (0xF6E0,bytes((15 if n&4 else 0)|(240 if n&8 else 0) for n in range(16))),
+        'pf2': (0xF6F8,bytes((15 if n&4 else 0)|(240 if n&8 else 0) for n in range(16))),
     }
-    tables['offset_low'] = (0xF6F8,bytes((0xF400+i*20)&255 for i in range(26)))
-    tables['offset_high'] = (0xF713,bytes((0xF400+i*20)>>8 for i in range(26)))
-    switched = {'door_trim','pf1','pf2','vx','vy','wall_scan_rows','rows','texture','ground','gun_art','fire_art','target_art','row_count','offset_low','offset_high','health_bars','group_rows','first_index_lo','hud_frame','hud_window','face','kill_bars','face_colors','hud_steel'}
+    switched = {'door_trim','pf1','pf2','vx','vy','wall_scan_rows','rows','texture','ground','gun_art','fire_art','target_art','row_count','health_bars','group_rows','first_index_lo','hud_frame','hud_window','face','kill_bars','face_colors','hud_steel'}
     def assemble(labels):
         for resolving in (False,True):
             address = 0xF800
@@ -2437,10 +2443,10 @@ def build():
     assert len(code)==size
     fixed=bytes(code)+bytes(fixed_tables)
     assert len(fixed)<=2042,len(fixed)
-    assert len(fixed) <= 0x700,len(fixed)
+    assert len(fixed) <= 0x710,len(fixed)
     fixed=bytearray(fixed.ljust(2042,b'\0'))
     for address, art in (
-        (0x700, bytes.fromhex('18 38 20 24 3c 3c 3c 7e ff db db ff 7e 3c 3c 7e 5a 7e 24 66')),
+        (0x710, bytes.fromhex('18 38 20 24 3c 3c 3c 7e ff db db ff 7e 3c 3c 7e 5a 7e 24 66')),
         (0x770, bytes.fromhex('7e ff db ff 7e')),
     ):
         fixed[address+59:address+59+len(art)] = art
@@ -2468,8 +2474,9 @@ def build():
     assert len(projectile)<=0x80
     shared[0x780:0x780+len(projectile)]=projectile
     shared[0x300:0x380]=sprite('3c 3c 3c 7e 7e 66 7e ff ff e7 c3 00',44)
-    rom=bytearray()
-    for heading in range(32):
+    rom=bytearray(256*2048)
+    rom[:2048]=shared
+    for heading in range(64):
         packets=[]
         for pose in poses:
             packet=wall_rows(leaves,pose,heading)
@@ -2479,19 +2486,21 @@ def build():
             else:
                 far, near = carpet_masks(pose,heading)
             packet+=bytes((far,near))
-            angle=heading*pi/16
+            angle=heading*pi/32
             x,y=pose
             across=sin(angle)
             window=(across>.2 and y<3.5 and 2.95<x+(3.5-y)*cos(angle)/across<4.25)
             packet+=bytes((guard_position(pose,heading,walls),middle if slime_view else window))
             assert len(packet)==20
             packets.append(packet)
-        assert len(packets)<=26*7
-        for page in range(8):
-            bank=shared.copy()
-            region=b''.join(packets[page*26:(page+1)*26])
-            bank[0x400:0x400+len(region)]=region
-            rom.extend(bank)
+        assert len(packets)<=180
+        for page in range(2):
+            offset=(64+2*heading+page)*2048
+            addresses=[0xf0c0+i*20 for i in range(90)]
+            rom[offset:offset+90]=bytes(address&255 for address in addresses)
+            rom[offset+0x60:offset+0x60+90]=bytes(address>>8 for address in addresses)
+            records=b''.join(packets[page*90:(page+1)*90])
+            rom[offset+0xc0:offset+0xc0+len(records)]=records
     rom[7*2048+0x400:8*2048]=score_bank(assembler)
     interaction_audio=orb_routine(assembler,0xF3C0,INTERACTION_AUDIO)
     assert len(interaction_audio)<=32
