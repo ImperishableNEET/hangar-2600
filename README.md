@@ -24,6 +24,8 @@ Captured from the Atari 2600 ROM running in Stella. [Before screenshots at the s
 | --- | --- |
 | ![Amber lever plate on the dark-room wall](screenshots/exit-switch.png) | ![Exit results showing time, kills, and armor](screenshots/results.png) |
 
+[Game-over screen](screenshots/game-over.png)
+
 ## Play
 
 On the browser page, select **Play with sound**. Use the arrow keys to move and turn, and Space to fire or use. The page also has a video player for the [Stella walkthrough](Hangar-2600.mp4).
@@ -33,6 +35,8 @@ Open `Hangar-2600.3f` in Stella. Press Fire to start. Up and Down move, Left and
 The left gauge shows health. Picking up armor restores health and turns the center face green. The three markers on the right track the enemies at the bulkhead, slime crossing, and dark room. The HUD frame turns green when you activate the exit.
 
 The face reacts to damage and low health. In the dark room, the single amber lever plate is the exit switch. After defeating the last imp, approach the plate and press Fire. The results show elapsed seconds, kills, and whether you picked up the armor. Press and release Fire to return to the title. Leave the title idle for about eight seconds to see the automatic walkthrough from the starting room through the exit results. During the run, move the stick or press Fire to return to the title.
+
+The level contains a hidden, one-use health cache. The results card records whether you found it. If you run out of health, release Fire and press it again on the game-over card to return to the title.
 
 The 512 KiB 3F cartridge uses bank switching, with no coprocessor or extra RAM. The build resolves BSP visibility and separately projects upper and lower wall edges across 16 screen strips. The 6507 reads eight bands of playfield masks from ROM, with four independently baked on each side of the horizon. The sunken carpet, slime, and raised armor stairs affect the wall bases and viewing height.
 

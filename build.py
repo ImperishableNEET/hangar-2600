@@ -235,7 +235,12 @@ gun_sprite:
     cpy #3
     bcc pained_face
     ldy $ea
-    beq healthy_face
+    bne pained_face
+    ldy $e8
+    cpy #248
+    bcc healthy_face
+    lda #$d0
+    bne healthy_face
 pained_face:
     lda #$a0
 healthy_face:
@@ -247,7 +252,7 @@ hud:
     lda $e0
     and #4
     bne hud_clear
-    lda #$36
+    lda hud_steel,y
     bne hud_ink
 hud_clear:
     lda #$c8
@@ -355,7 +360,7 @@ demo_end:
 health_check:
     lda $e9
     bne occupied
-    jmp wait
+    jmp show_results
 occupied:
     lda $e8
     and #3
@@ -445,6 +450,8 @@ fire_down:
     lda $ef
     bne update
     inc $ef
+    lda #$18
+    sta $8b
     dec $94
     jmp update
 flip_exit:
@@ -453,26 +460,12 @@ flip_exit:
     sta $e0
     bne update
 shot:
-    lda #8
-    sta $55
-    lda #4
-    sta $57
-    lda #12
-    sta $59
-    lda #5
-    sta $ec
-    lda $eb
-    beq update
-    lda $e6
-    cmp #8
-    bcc update
-    cmp #11
-    bcs update
-    lda $eb
-    sta $9d
-    ora $e0
-    sta $e0
-    bne update
+    lda #31
+    sta $3f
+    jsr $f500
+    lda $f5
+    sta $3f
+    jmp update
 release:
     lda #0
     sta $83
@@ -496,7 +489,23 @@ wait_timer:
     jmp frame
 
 show_results:
+    lda #39
+    ldx $e9
+    beq results_bank_ready
     lda #23
+results_bank_ready:
+    ldx $e0
+    pha
+    txa
+    and #32
+    beq results_no_secret
+    pla
+    clc
+    adc #24
+    bne results_switch_bank
+results_no_secret:
+    pla
+results_switch_bank:
     sta $3f
     jsr $f6c0
     jmp soft_reset
@@ -742,13 +751,11 @@ save_actor:
     and $e0
     beq actor_visible
     cpx $9d
-    bne no_guard
-    lda $ec
-    beq no_guard
+    bne early_no_guard
 actor_visible:
     lda $8c
     and #15
-    beq no_guard
+    beq early_no_guard
     sta $e6
     lda $8c
     and #$c0
@@ -796,6 +803,12 @@ set_enemy_pose:
     lda #$3e
     bne guard_color
 cool_guard:
+    lda $9a
+    cmp #1
+    bne monster_color
+    lda #$28
+    bne guard_color
+monster_color:
     lda #$46
 guard_color:
     sta $e5
@@ -816,9 +829,13 @@ panels_show:
 no_guard:
     rts
 weapon_bob:
-    lda #3
+    lda #5
     ldx $ec
     bne store_bob
+    lda $f2
+    and #$30
+    eor #$30
+    beq store_bob
     lda $e8
     lsr a
     lsr a
@@ -887,6 +904,8 @@ armor_sprite:
     sta $e0
     lda #5
     sta $e9
+    lda #$28
+    sta $8b
 no_armor:
     rts
 armor_visible:
@@ -952,10 +971,10 @@ door_rows:
     ldx #6
 shutter:
     lda $b0,x
-    ora #$f0
+    ora door_trim,x
     sta $b0,x
     lda $c0,x
-    ora #$f0
+    ora door_trim,x
     sta $c0,x
     dex
     bmi door_done
@@ -1536,6 +1555,13 @@ drums:
     lda $ec
     ora $ea
     bne end
+    lda $8b
+    beq percussion
+    jsr $f3c0
+    rts
+percussion:
+    jsr $f3e0
+    bcs end
     lda $e8
     and #15
     tax
@@ -1624,6 +1650,29 @@ nothing:
 """
 
 
+INTERACTION_AUDIO = """
+    ldx $8b
+    dec $8b
+    txa
+    and #15
+    bne interaction_note
+    sta $59
+    sta $8b
+    rts
+interaction_note:
+    cpx #$20
+    bcs interaction_pitch
+    eor #15
+interaction_pitch:
+    sta $57
+    lda #4
+    sta $55
+    lda #6
+    sta $59
+    rts
+"""
+
+
 def score_bank(assembler):
     driver = orb_routine(assembler, 0xF400, '\n'.join(
         line for line in SCORE_TICK.splitlines() if not line.lstrip().startswith(';')))
@@ -1673,11 +1722,14 @@ def score_bank(assembler):
         (0x2b8,bytes(sum(mask for flag,mask in ((1,192),(8,24),(16,3))
                          if flags & flag) for flags in range(32))),
         (0x3c0,bytes(0xc8 if flags & 2 else 0x38 for flags in range(32))),
+        (0x3e0,bytes(0x08 if y in (0,15) else 0x04 if y in (1,14)
+                     else 0x36 for y in range(16))),
         (0x300,bytes(255 if y in (0,1,14,15) else 0 for y in range(16))),
         (0x310,bytes(255 if 5<=y<=10 else 0 for y in range(16))),
-        (0x320,bytes.fromhex('00 00 38 7c 6c 6c 7c 54 7c 44 7c 38 00 00 00 00')),
+        (0x320,bytes.fromhex('00 18 3c 7e 66 6e 7e 56 7e 66 7e 3c 18 00 00 00')),
         (0x330,projector),(0x080,room),
-        (0x3a0,bytes.fromhex("00 00 38 7c 64 6c 7c 54 6c 44 7c 38 00 00 00 00")),
+        (0x3a0,bytes.fromhex("00 18 3c 7e 66 6e 7e 56 6e 46 7e 3c 18 00 00 00")),
+        (0x3d0,bytes.fromhex("00 18 3c 7e 66 7e 7e 44 7e 66 7e 3c 18 00 00 00")),
     ):
         program[offset:offset+len(data)] = data
     return program
@@ -1995,6 +2047,14 @@ result_armor_digits:
     sta $83
     sta $84
     sta $9f
+    lda $e9
+    beq result_enter_wait
+    lda #4
+    sta $55
+    lda #10
+    sta $59
+    lda #22
+    sta $57
 result_enter_wait:
     lda $0284
     bne result_enter_wait
@@ -2011,6 +2071,19 @@ result_frame:
     lda #0
     sta $40
     inc $84
+    ldx $84
+    cpx #24
+    bcs result_cadence_done
+    txa
+    lsr a
+    eor #15
+    sta $57
+result_cadence_done:
+    cpx #24
+    bne result_blink
+    lda #0
+    sta $59
+result_blink:
     lda $84
     and #32
     beq result_prompt_on
@@ -2125,19 +2198,20 @@ result_glyph:
 """
 
 
-def results_bank(assembler):
+def results_bank(assembler, game_over=False, secret=False):
     bank=bytearray(2048)
-    font = dict(TEXT_FONT, G=(6,8,10,10,6), X=(10,10,4,10,10), K=(10,12,8,12,10), O=(4,10,10,10,4),
+    font = dict(TEXT_FONT, G=(6,8,10,10,6), V=(10,10,10,10,4), X=(10,10,4,10,10), K=(10,12,8,12,10), O=(4,10,10,10,4),
                 C=(6,8,8,8,6), U=(10,10,10,10,4),
                 D=(12,10,10,10,12),
                 **{'1':(4,12,4,4,14),'3':(12,2,4,2,12),
                    '4':(10,10,14,2,2),'5':(14,8,12,2,12),
                    '7':(14,2,4,4,4),'8':(4,10,4,10,4),'9':(4,10,6,2,12)})
     bank[0x300:0x3c0]=bytes([15]*192)
-    for label, top, value, color in (
-        ('HANGAR',25,None,0x28), ('FINISHED',43,None,0x48),
+    heading = (('GAME',25,None,0x48), ('OVER',43,None,0x48)) if game_over else (
+        ('HANGAR',25,None,0x28), ('FINISHED',43,None,0x48))
+    for label, top, value, color in (*heading,
         ('TIME',78,0,0x08), ('KILLS',99,5,0x08), ('ARMOR',120,10,0x08),
-        ('PRESS FIRE',158,None,0x86),
+        ('SECRET',140,None,0x08), ('PRESS FIRE',166,None,0x86),
     ):
         for row in range(10):
             scan=191-top-row
@@ -2154,7 +2228,7 @@ def results_bank(assembler):
                 if bits:
                     bits.append(0)
                 bits.extend((glyph>>shift)&1 for shift in range(width-1,-1,-1))
-            margin = 2 if value is not None else (40-len(bits))//2
+            margin = 2 if value is not None or label == 'SECRET' else (40-len(bits))//2
             assert margin+len(bits)<=40
             bits=([0]*margin+bits+[0]*40)[:40]
             for side, start in enumerate((0,20)):
@@ -2164,6 +2238,9 @@ def results_bank(assembler):
                 bank[(0x500 if side else 0x200)+scan] = sum(v<<i for i,v in enumerate(half[12:]))
             if value is not None:
                 bank[0x300+scan]=(bank[0x300+scan]&0xf0) | (value+row//2)
+            if label == 'SECRET':
+                digit = font['1' if secret else '0'][row//2]
+                bank[0x500+scan] |= sum(((digit>>bit)&1)<<(7-bit) for bit in range(4))
             bank[0x600+scan]=color
     for digit in range(10):
         address = 0x0c0+5*digit
@@ -2182,6 +2259,56 @@ def results_bank(assembler):
     assert len(code)<=0x140,len(code)
     bank[0x6c0:0x6c0+len(code)]=code
     return bank
+
+SHOT_AND_SECRET = """
+    lda $80
+    cmp #64
+    bcc fire_shot
+    cmp #83
+    bcs fire_shot
+    lda $81
+    cmp #49
+    bcs fire_shot
+    lda $82
+    cmp #22
+    bcc fire_shot
+    cmp #27
+    bcs fire_shot
+    lda $e0
+    and #32
+    bne fire_shot
+    lda $e0
+    ora #32
+    sta $e0
+    lda #5
+    sta $e9
+    lda #$2e
+    sta $8b
+    rts
+fire_shot:
+    lda #8
+    sta $55
+    lda #4
+    sta $57
+    lda #12
+    sta $59
+    lda #5
+    sta $ec
+    lda $eb
+    beq shot_done
+    lda $e6
+    cmp #8
+    bcc shot_done
+    cmp #11
+    bcs shot_done
+    lda $eb
+    sta $9d
+    ora $e0
+    sta $e0
+shot_done:
+    rts
+"""
+
 
 def attract_inputs():
     """Replay joystick inputs from the walkthrough, including the exit switch."""
@@ -2229,12 +2356,13 @@ def build():
     assert len(poses)<=256
 
     tables = {
-        'ground': (0xF100, bytes((0xF2 if y<24 else 0x04 if y<50 else 0x02) if y<64 else
+        'door_trim': (0xF6F0,bytes((240,240,160,80,160,80,240))),
+        'ground': (0xF100, bytes((0xF2 if y<22 else 0x0a if y<25 else 0x04 if y<50 else 0x02) if y<64 else
                                  (0x02 if y<96 else 0x00) for y in range(128))),
         'gun_art': (0xF380, bytes([0xFF]*16)+WEAPON),
         'fire_art': (0xF3B0, bytes([0xFF]*16)+FLASH),
         'texture': (0xF080, bytes(((0xF4 if y%16 in (0,1) else 0xF2 if y>=24 else 0xF6) if y<64 else
-                                  (0xF2 if y<80 else 0xF4 if y<104 else 0xF8 if y%8<2 else 0xF6))
+                                  (0xF2 if y<80 else 0xF4 if y<96 else 0xF8 if y in (96,97,112,113) else 0xF4 if y<112 else 0xF6))
                                   if y%12!=11 else 0x02 for y in range(128))),
         'hud_frame': (0xF700,b''),
         'hud_window': (0xF710,b''),
@@ -2242,6 +2370,7 @@ def build():
         'health_bars': (0xF3F8, bytes((0,192,240,252,254,255))),
         'kill_bars': (0xF6B8,b''),
         'face_colors': (0xF7C0,b''),
+        'hud_steel': (0xF7E0,b''),
         'wall_forward': (0, bytes(sum(192 >> (2*i) for i in range(4) if n & (1 << i)) for n in range(16))),
         'wall_reverse': (0, bytes(sum(3 << (2*i) for i in range(4) if n & (1 << i)) for n in range(16))),
         'group_rows': (0xF746,bytes((2,1,1))),
@@ -2261,12 +2390,12 @@ def build():
         'target_art': (0xF200,bytes(ENEMY[y-59] if 59<=y<59+len(ENEMY) else 0 for y in range(128))),
         'row_count': (0xF3E0,bytes(counts)),
         'first_index_lo': (0xF72E,bytes(index_lo)),
-        'pf1': (0xF4F0,bytes((240 if n&1 else 0)|(15 if n&2 else 0) for n in range(16))),
-        'pf2': (0xF4E0,bytes((15 if n&4 else 0)|(240 if n&8 else 0) for n in range(16))),
+        'pf1': (0xF608,bytes((240 if n&1 else 0)|(15 if n&2 else 0) for n in range(16))),
+        'pf2': (0xF6E0,bytes((15 if n&4 else 0)|(240 if n&8 else 0) for n in range(16))),
     }
     tables['offset_low'] = (0xF6F8,bytes((0xF400+i*20)&255 for i in range(26)))
     tables['offset_high'] = (0xF713,bytes((0xF400+i*20)>>8 for i in range(26)))
-    switched = {'vx','vy','wall_scan_rows','rows','texture','ground','gun_art','fire_art','target_art','row_count','offset_low','offset_high','health_bars','group_rows','first_index_lo','hud_frame','hud_window','face','kill_bars','face_colors'}
+    switched = {'door_trim','pf1','pf2','vx','vy','wall_scan_rows','rows','texture','ground','gun_art','fire_art','target_art','row_count','offset_low','offset_high','health_bars','group_rows','first_index_lo','hud_frame','hud_window','face','kill_bars','face_colors','hud_steel'}
     def assemble(labels):
         for resolving in (False,True):
             address = 0xF800
@@ -2364,9 +2493,40 @@ def build():
             bank[0x400:0x400+len(region)]=region
             rom.extend(bank)
     rom[7*2048+0x400:8*2048]=score_bank(assembler)
+    interaction_audio=orb_routine(assembler,0xF3C0,INTERACTION_AUDIO)
+    assert len(interaction_audio)<=32
+    rom[7*2048+0x3c0:7*2048+0x3c0+len(interaction_audio)]=interaction_audio
+    warning=orb_routine(assembler,0xF3E0,"""
+    lda $eb
+    beq no_warning
+    lda $e8
+    and #63
+    cmp #55
+    bcc no_warning
+    cmp #59
+    bcs no_warning
+    lda #6
+    sta $55
+    lda #19
+    sta $57
+    lda #7
+    sta $59
+    sec
+    rts
+no_warning:
+    clc
+    rts
+    """)
+    assert len(warning)<=32
+    rom[7*2048+0x3e0:7*2048+0x3e0+len(warning)]=warning
     rom[15*2048:16*2048]=title_bank(assembler)
     rom[23*2048:24*2048]=results_bank(assembler)
     rom[31*2048:31*2048+1280]=attract_inputs()
+    shot_code=orb_routine(assembler,0xF500,SHOT_AND_SECRET)
+    rom[31*2048+0x500:31*2048+0x500+len(shot_code)]=shot_code
+    rom[39*2048:40*2048]=results_bank(assembler, game_over=True)
+    rom[47*2048:48*2048]=results_bank(assembler, secret=True)
+    rom[63*2048:64*2048]=results_bank(assembler, game_over=True, secret=True)
     rom[-2048:]=fixed
     return rom
 
