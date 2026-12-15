@@ -17,6 +17,9 @@ SOURCE = """
 reset:
     ldy #0
     beq initialize
+retry_game:
+    ldy #2
+    bne initialize
 soft_reset:
     ldy #1
 initialize:
@@ -26,6 +29,8 @@ initialize:
     txs
     lda #0
 clear_ram:
+    sta $00,x
+    dex
     sta $00,x
     dex
     bmi clear_ram
@@ -43,10 +48,13 @@ reset_wait:
     sta $42
     sta $42
     sta $42
+    cpy #2
+    beq start_game
 enter_title:
     lda #15
     sta $3f
     jsr $f6c0
+start_game:
     sta $3f
     lda #5
     sta $e9
@@ -492,26 +500,26 @@ wait_timer:
     jmp frame
 
 show_results:
-    lda #39
-    ldx $e9
-    beq results_bank_ready
-    lda #23
-results_bank_ready:
-    ldx $e0
-    pha
-    txa
+    lda $e0
     and #32
-    beq results_no_secret
-    pla
+    tax
+    lda #23
+    ldy $e9
+    bne results_status_ready
+    lda #39
+results_status_ready:
+    cpx #0
+    beq results_switch_bank
     clc
     adc #24
-    bne results_switch_bank
-results_no_secret:
-    pla
 results_switch_bank:
     sta $3f
     jsr $f6c0
+    ldx $e9
+    beq retry_game_jump
     jmp soft_reset
+retry_game_jump:
+    jmp retry_game
 
 enemy:
     lda #0
@@ -787,13 +795,15 @@ corpse_ink:
     sta $e5
     jmp show_object
 live_pose:
+    cpx #1
+    beq enemy_pose_ready
     lda $93
     bne attack_pose
     lda $e8
     and #16
     beq enemy_pose_ready
 attack_pose:
-    lda #16
+    lda #40
     sta $9e
     lda #$ff
     bne set_enemy_pose
@@ -993,7 +1003,7 @@ door_done:
 """
 
 # Original eight-bit silhouettes, ordered from the bottom of the screen upward.
-ENEMY = bytes.fromhex('66 66 66 24 3c 3c 3c 7e ff db db ff 7e 3c 3c 7e 5a 7e 24 66')
+ENEMY = bytes.fromhex('66 66 66 24 3c 3c 3c 7e ff db db ff 7e 3c 3c 7e 5a 7e 7e 00')
 WEAPON = bytes.fromhex('ff ff ff ff ff 7e 7e 7e 3c 3c 3c 3c 3c 3c 3c 3c 3c 3c 3c 3c 18 18 18 18 18 18 08 00 00 00 00 00')
 FLASH = WEAPON[:15] + bytes.fromhex('18 18 18 3c 3c 7e ff 7e 3c 18 5a 18 00 10 00 00 00')
 WEAPON_TONES = bytes([0x36]*7 + [0x04,0x06]*7 + [0x08]*5 + [0x0c]*2 + [0x2e]*4)
@@ -2158,6 +2168,11 @@ result_delay:
     sta $42
     jmp result_frame
 result_done:
+    ldx $e9
+    bne result_return
+    lda #25
+    sta $0296
+result_return:
     rts
 
 result_number:
@@ -2363,13 +2378,13 @@ def build():
     assert len(poses)<=256
 
     tables = {
-        'door_trim': (0xF6F0,bytes((240,240,160,80,160,80,240))),
-        'ground': (0xF100, bytes((0xF2 if y<22 else 0x0a if y<25 else 0x04 if y<50 else 0x02) if y<64 else
+        'door_trim': (0xF6F0,bytes((224,208,160,80,160,208,224))),
+        'ground': (0xF100, bytes((0xF2 if y<22 else 0x0e if y<25 else 0x04 if y<50 else 0x02) if y<64 else
                                  (0x02 if y<96 else 0x00) for y in range(128))),
         'gun_art': (0xF380, bytes([0xFF]*16)+WEAPON),
         'fire_art': (0xF3B0, bytes([0xFF]*16)+FLASH),
         'texture': (0xF080, bytes(((0xF4 if y%16 in (0,1) else 0xF2 if y>=24 else 0xF6) if y<64 else
-                                  (0xF2 if y<80 else 0xF4 if y<96 else 0xF8 if y in (96,97,112,113) else 0xF4 if y<112 else 0xF6))
+                                  (0xF2 if y<80 else 0xF6 if y in (80,81) else 0xF4 if y<96 else 0xF8 if y in (96,97,112,113) else 0xF4 if y<112 else 0xF6))
                                   if y%12!=11 else 0x02 for y in range(128))),
         'hud_frame': (0xF700,b''),
         'hud_window': (0xF710,b''),
@@ -2443,10 +2458,10 @@ def build():
     assert len(code)==size
     fixed=bytes(code)+bytes(fixed_tables)
     assert len(fixed)<=2042,len(fixed)
-    assert len(fixed) <= 0x710,len(fixed)
+    assert len(fixed) <= 0x728,len(fixed)
     fixed=bytearray(fixed.ljust(2042,b'\0'))
     for address, art in (
-        (0x710, bytes.fromhex('18 38 20 24 3c 3c 3c 7e ff db db ff 7e 3c 3c 7e 5a 7e 24 66')),
+        (0x728, bytes.fromhex('18 38 20 24 3c 3c 3c 7e ff db db ff ff 7e 3c 7e 5a 7e 24 66')),
         (0x770, bytes.fromhex('7e ff db ff 7e')),
     ):
         fixed[address+59:address+59+len(art)] = art
@@ -2468,7 +2483,7 @@ def build():
     shared[0x180:0x200]=bytes((0x86 if y%4==0 else 0x84) if y<64 else dry[y] for y in range(128))
     # Switch plate with a diagonal lever and a square handle. The exit
     # draws one wide amber plate while the computer banks repeat it in blue.
-    shared[0x280:0x300]=sprite('ff 81 81 89 99 b1 a1 b9 b9 81 81 81 ff',61)
+    shared[0x280:0x300]=sprite('ff 81 81 89 99 b1 a1 b9 b9 81 81 81 ff 00 00 00 18 18 18',61)
     projector=orb_routine(assembler,0xF6A0,ORB_PROJECT)
     projectile=orb_routine(assembler,0xF780,ORB_TICK)
     assert len(projectile)<=0x80

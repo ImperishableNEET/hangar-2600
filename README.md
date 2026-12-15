@@ -18,7 +18,7 @@ A **Doom E1M1 Demake** for the stock Atari 2600. Explore the blue-carpeted hanga
 | **Slime crossing** | **Dark room** |
 | ![Ledge enemy above the green slime and zigzag walkway](screenshots/slime-crossing.png) | ![The last imp in the dark room](screenshots/dark-room.png) |
 
-Captured from the Atari 2600 ROM running in Stella. [Before screenshots at the same positions](screenshots/before), plus matched comparisons for the [close wall](screenshots/close-wall.png) ([before](screenshots/before/close-wall.png)) and [far wall](screenshots/far-wall.png) ([before](screenshots/before/far-wall.png)).
+Captured from the Atari 2600 ROM running in Stella. [Earlier screenshots](screenshots/before), plus matched comparisons for the [close wall](screenshots/close-wall.png) ([before](screenshots/before/close-wall.png)) and [far wall](screenshots/far-wall.png) ([before](screenshots/before/far-wall.png)).
 
 | Exit switch | Exit results |
 | --- | --- |
@@ -36,7 +36,7 @@ The left gauge shows health. Picking up armor restores health and turns the cent
 
 The face reacts to damage and low health. In the dark room, the single amber lever plate is the exit switch. After defeating the last imp, approach the plate and press Fire. The results show elapsed seconds, kills, and whether you picked up the armor. Press and release Fire to return to the title. Leave the title idle for about eight seconds to see the automatic walkthrough from the starting room through the exit results. During the run, move the stick or press Fire to return to the title.
 
-The level contains a hidden, one-use health cache. The results card records whether you found it. If you run out of health, release Fire and press it again on the game-over card to return to the title.
+The level contains a hidden, one-use health cache. The results card records whether you found it. If you run out of health, press and release Fire on the game-over card to start a fresh run in the hangar.
 
 The 512 KiB 3F cartridge uses bank switching, with no coprocessor or extra RAM. The build resolves BSP visibility and separately projects upper and lower wall edges across 16 screen strips. The 6507 reads eight bands of playfield masks from ROM, with four independently baked on each side of the horizon. The sunken carpet, slime, and raised armor stairs affect the wall bases and viewing height.
 
