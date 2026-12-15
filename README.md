@@ -26,6 +26,8 @@ Captured from the Atari 2600 ROM running in Stella. [Earlier screenshots](screen
 
 [Game-over screen](screenshots/game-over.png)
 
+Turn right past the starting pillars to see the courtyard through the window. [Courtyard window](screenshots/courtyard-window.png)
+
 ## Play
 
 On the browser page, select **Play with sound**. Use the arrow keys to move and turn, and Space to fire or use. The page also has a video player for the [Stella walkthrough](Hangar-2600.mp4).

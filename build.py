@@ -132,6 +132,10 @@ blank:
 set_wall_light:
     sta $9a
     lda #0
+    bit $f7
+    bpl viewport_edges
+    lda #$f0
+viewport_edges:
     sta $4d
     lda #1
     sta $4a
@@ -592,7 +596,7 @@ camera:
     lda $95
     cmp #2
     bne new_camera
-    jmp prepare_rows
+    jmp $f4e0
 new_camera:
     lda $80
     sta $90
@@ -676,14 +680,6 @@ indoor_palette:
 palette_offset:
     stx $f4
     lda #2
-    sta $95
-    rts
-prepare_rows:
-    lda $f6
-    sta $f7
-    lda $f4
-    sta $96
-    lda #1
     sta $95
     rts
 carpet_rows:
@@ -1124,7 +1120,7 @@ def project(wall, pose, heading, column):
     hit_y = a[1]+fraction*segment[1]
     eye = sector_floor(*pose)+1.0
     floor = sector_floor(hit_x,hit_y)
-    ceiling = 3.4 if ledge == 2 else 1.5 if ledge == 3 else 2.1 if ledge == 4 else 2.2
+    ceiling = 3.4 if ledge == 2 else 1.05 if ledge == 3 else 2.1 if ledge == 4 else 2.2
     return (extent((ceiling-eye)*9/distance), extent((eye-floor)*9/distance))
 
 
@@ -1186,6 +1182,20 @@ def project_leaf(leaf, pose, heading):
     return hits
 
 
+def window_distance(pose, heading, column):
+    angle = heading*pi/32
+    offset = (column-7.5)*.09
+    forward = cos(angle)-offset*sin(angle)
+    across = sin(angle)+offset*cos(angle)
+    if across <= .15 or pose[1] >= 3.5:
+        return None
+    distance = (3.5-pose[1])/across
+    hit = pose[0]+distance*forward
+    if 2.95 < hit < 4.25:
+        return distance
+    return None
+
+
 def wall_rows(leaves, pose, heading):
     # Preserve the runtime BSP's near/middle/far leaf order at this pose.
     x = pose[0]
@@ -1197,9 +1207,20 @@ def wall_rows(leaves, pose, heading):
     # scanlines, omit the side faces to dither them against the background.
     bands = [(edge,row,False) for edge in (0,1) for row in range(4)]
     bands += [(0,row,True) for row in range(4)]
-    return bytes(sum((edges[edge] > row and not (shade and edges[2])) << bit
-                     for bit, edges in enumerate(half))
-                 for edge,row,shade in bands for half in (bounds[:8],bounds[8:]))
+    aperture = [window_distance(pose,heading,column) for column in range(16)]
+    def occupied(column, edge, row, shade):
+        bounds_here = bounds[column]
+        if bounds_here[edge] > row and not (shade and bounds_here[2]):
+            return True
+        distance = aperture[column]
+        if distance is None or distance < .05:
+            return False
+        # The opening retains its sill and lintel in front of the courtyard.
+        frame_start = max(2,extent((7 if edge else 9)/distance))
+        return row >= min(3,frame_start)
+
+    return bytes(sum(occupied(start+bit,edge,row,shade) << bit for bit in range(8))
+                 for edge,row,shade in bands for start in (0,8))
 
 
 def guard_position(pose, heading, walls):
@@ -2402,6 +2423,22 @@ floor_extension_delay:
     rts
 """
 
+PREPARE_VIEW = """
+    lda $f6
+    sta $f7
+    ldx #$f1
+    cmp #$80
+    bne prepare_ground
+    ldx #$f5
+prepare_ground:
+    stx $97
+    lda $f4
+    sta $96
+    lda #1
+    sta $95
+    rts
+"""
+
 NEAR_FLOOR_ROWS = """
     lda $85
     and #15
@@ -2561,6 +2598,15 @@ def build():
     shared[0x440:0x440+len(floor_extension)]=floor_extension
     near_rows=orb_routine(assembler,0xF4A0,NEAR_FLOOR_ROWS)
     shared[0x4a0:0x4a0+len(near_rows)]=near_rows
+    prepare=orb_routine(assembler,0xF4E0,PREPARE_VIEW)
+    assert len(prepare)<=32
+    shared[0x4e0:0x4e0+len(prepare)]=prepare
+    # COLUBK uses the same sky colors with either floor palette. The
+    # outdoor lower rows are XORed with $80 by the gameplay kernel.
+    window_colors=bytes((0x84 if y<30 else 0x8e if y<37 else 0x8a)
+                        if y<64 else (0x9c if 64<=y<104 else 0x04)
+                        for y in range(128))
+    shared[0x500:0x600]=window_colors*2
     bob=orb_routine(assembler,0xF708,WEAPON_BOB)
     assert len(bob)<=0x26
     shared[0x708:0x708+len(bob)]=bob
@@ -2598,10 +2644,8 @@ def build():
             else:
                 far, near = carpet_masks(pose,heading)
             packet+=bytes((far,near))
-            angle=heading*pi/32
-            x,y=pose
-            across=sin(angle)
-            window=(across>.2 and y<3.5 and 2.95<x+(3.5-y)*cos(angle)/across<4.25)
+            window=any(window_distance(pose,heading,column) is not None
+                       for column in (6,7,8,9))
             packet+=bytes((guard_position(pose,heading,walls),middle if slime_view else window))
             packet+=bytes((near_floor_mask(pose,heading),))
             assert len(packet)==29
