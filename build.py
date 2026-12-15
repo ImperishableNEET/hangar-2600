@@ -1585,6 +1585,7 @@ TITLE = """
     sta $65
     sta $66
 title_frame:
+    inc $84
     lda #2
     sta $41
     sta $40
@@ -1677,7 +1678,14 @@ title_text:
     sta $42
     cpy #40
     bne title_year_ink
+    lda $84
+    and #32
+    beq title_prompt_amber
+    lda #0
+    beq title_prompt_ink
+title_prompt_amber:
     lda #$2c
+title_prompt_ink:
     ldx #17
     bne title_set_ink
 title_year_ink:
@@ -1721,6 +1729,7 @@ title_start_game:
     sta $44
     sta $82
     sta $83
+    sta $84
     rts
 """
 
