@@ -15,8 +15,8 @@ A **Doom E1M1 Demake** for the stock Atari 2600. Explore the blue-carpeted hanga
 | Title screen | Starting room |
 | --- | --- |
 | ![Hangar 2600 title screen with creator credit](screenshots/title-screen.png) | ![Four pillars, sunken blue carpet, and computer panels](screenshots/starting-room.png) |
-| **Slime crossing** | **Dark room** |
-| ![Ledge enemy above the green slime and zigzag walkway](screenshots/slime-crossing.png) | ![The last imp in the dark room](screenshots/dark-room.png) |
+| **Courtyard window** | **Slime crossing** |
+| ![Pale blue sky and a low courtyard wall through the hangar window](screenshots/courtyard-window.png) | ![Zigzag walkway across the green slime](screenshots/slime-crossing.png) |
 
 Captured from the Atari 2600 ROM running in Stella. [Earlier screenshots](screenshots/before), plus matched comparisons for the [close wall](screenshots/close-wall.png) ([before](screenshots/before/close-wall.png)) and [far wall](screenshots/far-wall.png) ([before](screenshots/before/far-wall.png)).
 
@@ -26,7 +26,7 @@ Captured from the Atari 2600 ROM running in Stella. [Earlier screenshots](screen
 
 [Game-over screen](screenshots/game-over.png)
 
-Turn right past the starting pillars to see the courtyard through the window. [Courtyard window](screenshots/courtyard-window.png)
+Turn right past the starting pillars to see the courtyard through the window.
 
 ## Play
 
