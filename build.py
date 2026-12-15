@@ -864,7 +864,7 @@ panel_sprite:
     ldx $89
     cpx #2
     bne panel_copies
-    lda #$c8
+    lda #$2e
     sta $e5
     lda #5
 panel_copies:
@@ -1083,18 +1083,29 @@ def project(wall, pose, heading, column):
     fraction = cross(relative,direction)/divisor
     if distance<=.05 or not -1e-8<=fraction<=1+1e-8:
         return 0
-    if ledge == 3:
-        return min(4,max(1,round(2.5/distance)))
-    if ledge == 4:
-        return min(4,max(1,round(7/distance)))
-    if ledge == 1:
-        return min(11, max(2, 10-round(6/distance)))
-    scale = 45 if ledge == 2 else 18
-    x,y = pose
-    if 1.50 <= y <= 3.50 and 4.31 <= x < 7.70:
-        # A lower viewing height exposes more wall as the tread drops away.
-        scale *= 1.05 if x<4.65 else 1.11 if x<4.96 else 1.17 if x<5.24 else 1.24
-    return min(8,max(1,round(scale*.48/distance)))
+    hit_x = a[0]+fraction*segment[0]
+    hit_y = a[1]+fraction*segment[1]
+    eye = sector_floor(*pose)+1.0
+    floor = sector_floor(hit_x,hit_y)
+    ceiling = 3.4 if ledge == 2 else 1.5 if ledge == 3 else 2.1 if ledge == 4 else 2.2
+    return (extent((ceiling-eye)*9/distance), extent((eye-floor)*9/distance))
+
+
+def sector_floor(x, y):
+    if x >= 11.5 and y < 4.25 and is_slime(x,y):
+        return -.46
+    for i,(left,right,top,bottom) in enumerate(STAIR_TREADS):
+        if left <= x <= right and top <= y <= bottom:
+            return .12*(i+1)
+    if 4.31 <= x < 7.7 and 1.5 <= y <= 3.5:
+        return -.32
+    return 0
+
+
+def extent(projected):
+    # Quantize independently on either side of the horizon. Preserve the
+    # finest bands there, where distant walls and small elevation steps land.
+    return sum(projected >= edge for edge in (.35,1.5,3,5.5))
 
 
 def clipped_leaf_walls(walls, left, right):
@@ -1123,13 +1134,13 @@ def project_leaf(leaf, pose, heading):
         yield from visit(front)
         yield wall
         yield from visit(back)
-    ordered = tuple(visit(0))
+    ordered = tuple(wall for wall in visit(0) if wall[2] != 1)
     hits = []
     for strip in range(16):
         for wall in ordered:
-            height = project(wall,pose,heading,strip)
-            if height and wall[2] != 1:
-                hits.append(height)
+            edges = project(wall,pose,heading,strip)
+            if edges:
+                hits.append(edges)
                 break
         else:
             hits.append(0)
@@ -1141,12 +1152,12 @@ def wall_rows(leaves, pose, heading):
     x = pose[0]
     order = (0, 1, 2) if x < 5 else (1, 0, 2) if x < 8.5 else (2, 1, 0)
     candidates = [project_leaf(leaves[i], pose, heading) for i in order]
-    heights = [next((height for height in strip if height), 1)
-               for strip in zip(*candidates)]
-    # One occupancy bit per strip. Each row applies at the same distance
-    # above and below the fixed horizon. The TIA expands each bit to two.
-    return bytes(sum((height > row) << bit for bit, height in enumerate(half))
-                 for row in range(8) for half in (heights[:8], heights[8:]))
+    bounds = [next((edges for edges in strip if edges), (0,0))
+              for strip in zip(*candidates)]
+    # Four upper and four lower bands, packed as two eight-strip masks each.
+    return bytes(sum((edges[edge] > row) << bit for bit, edges in enumerate(half))
+                 for edge in (0,1) for row in range(4)
+                 for half in (bounds[:8],bounds[8:]))
 
 
 def guard_position(pose, heading, walls):
@@ -1958,6 +1969,13 @@ save_time:
     lsr a
     ldx #10
     jsr result_number
+    ldx #4
+result_armor_digits:
+    lda $9a,x
+    and #15
+    sta $9a,x
+    dex
+    bpl result_armor_digits
     lda #0
     sta $83
 result_enter_wait:
@@ -1994,11 +2012,11 @@ result_line:
     sta $4f
     lda $f300,y
     tax
-    nop
-    nop
-    nop
-    lda #0
+    and #$f0
     sta $4d
+    txa
+    and #15
+    tax
     lda $90,x
     sta $4e
     lda #0
@@ -2091,14 +2109,26 @@ def results_bank(assembler):
                               ('KILLS',102,5),('ARMOR',138,10),('FIRE',166,None)):
         for row in range(15):
             scan=191-top-row
-            bits=[bit for c in label for bit in
-                  ((font[c][row//3]>>shift)&1 for shift in (3,2,1,0))]
-            bits=([0]+bits+[0]*20)[:20]
+            bits=[]
+            for i,char in enumerate(label):
+                if char == 'M':
+                    glyph, width = (17,27,21,17,17)[row//3], 5
+                else:
+                    glyph, width = font[char][row//3]>>1, 3
+                if bits:
+                    bits.append(0)
+                    if label == 'ARMOR' and (char == 'M' or label[i-1] == 'M'):
+                        bits.append(0)
+                bits.extend((glyph>>shift)&1 for shift in range(width-1,-1,-1))
+            bits=[0]*max(1,(20-len(bits))//2)+bits
+            assert len(bits)<=24
+            bits=(bits+[0]*24)[:24]
             bank[scan]=sum(v<<(4+i) for i,v in enumerate(bits[:4]))
             bank[0x100+scan]=sum(v<<(7-i) for i,v in enumerate(bits[4:12]))
             bank[0x200+scan]=sum(v<<i for i,v in enumerate(bits[12:20]))
             if value is not None:
                 bank[0x300+scan]=value+row//3
+            bank[0x300+scan] |= sum(v<<(4+i) for i,v in enumerate(bits[20:24]))
     for digit in range(10):
         bank[0x600+8*digit:0x605+8*digit]=bytes(font[str(digit)])
     bank[0x690:0x6b0]=bytes((flags&25).bit_count() for flags in range(32))
@@ -2125,6 +2155,10 @@ def attract_inputs():
         for frame in range(start,end):
             inputs[frame+1] &= 255 ^ mask
     return inputs
+
+
+def wall_band(distance):
+    return sum(distance >= edge for edge in (8,16,32))
 
 
 def build():
@@ -2168,7 +2202,7 @@ def build():
         'face_colors': (0xF7C0,b''),
         'wall_forward': (0, bytes(sum(192 >> (2*i) for i in range(4) if n & (1 << i)) for n in range(16))),
         'wall_reverse': (0, bytes(sum(3 << (2*i) for i in range(4) if n & (1 << i)) for n in range(16))),
-        'group_rows': (0xF746,bytes((3,3,2))),
+        'group_rows': (0xF746,bytes((2,1,1))),
         'pillar_left': (0xF5CA, bytes(round(p[0]*16) for p in PILLARS)),
         'pillar_right': (0xF5F0, bytes(round(p[2]*16) for p in PILLARS)),
         'pillar_top': (0xF5E8, bytes(round((p[1]+3.25)*16) for p in PILLARS)),
@@ -2177,8 +2211,8 @@ def build():
         # Alternate the wall-only raster with the lower rows that combine
         # the same wall silhouette and the floor pattern. Set wall pixels
         # always win over the blue/green background in both rasters.
-        'wall_scan_rows': (0xF620,bytes((y-64 if y>=64 else 63-y)//8 for y in range(128))),
-        'rows': (0xF000, bytes((y-64)*8//64 if y>=64 else (63-y)*8//64+8 for y in range(128))),
+        'wall_scan_rows': (0xF620,bytes(wall_band(y-64) if y>=64 else 4+wall_band(63-y) for y in range(128))),
+        'rows': (0xF000, bytes(wall_band(y-64) if y>=64 else 12+wall_band(63-y) for y in range(128))),
         'weapon_tones': (0xF680, bytes([0x36]*16)+WEAPON_TONES),
         'vx': (0xF6A0,bytes(round(2*cos(h*pi/16))&255 for h in range(32))),
         'vy': (0xF6C0,bytes(round(2*sin(h*pi/16))&255 for h in range(32))),
@@ -2255,7 +2289,9 @@ def build():
         return data
     dry=tables['ground'][1]
     shared[0x180:0x200]=bytes((0x86 if y%4==0 else 0x84) if y<64 else dry[y] for y in range(128))
-    shared[0x280:0x300]=sprite('ff 81 bd a1 bd 81 81 eb 81 bd bd 81 ff',60)
+    # Switch plate with a diagonal lever and a square handle. The exit
+    # draws one wide amber plate while the computer banks repeat it in blue.
+    shared[0x280:0x300]=sprite('ff 81 81 89 99 b1 a1 b9 b9 81 81 81 ff',61)
     projector=orb_routine(assembler,0xF6A0,ORB_PROJECT)
     projectile=orb_routine(assembler,0xF780,ORB_TICK)
     assert len(projectile)<=0x80
