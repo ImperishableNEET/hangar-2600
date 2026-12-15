@@ -1675,11 +1675,18 @@ title_text:
     tya
     bmi title_text_done
     sta $42
+    cpy #40
+    bne title_year_ink
     lda #$2c
+    ldx #17
+    bne title_set_ink
+title_year_ink:
+    lda #$9c
+    ldx #255
+title_set_ink:
     sta $46
     sta $47
-    lda #255
-    sta $83
+    stx $83
     dec $82
     ldy $82
     bne title_text
