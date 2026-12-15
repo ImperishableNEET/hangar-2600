@@ -2153,8 +2153,6 @@ def results_bank(assembler):
                     glyph, width = font[char][row//2]>>1, 3
                 if bits:
                     bits.append(0)
-                    if label == 'ARMOR' and char == 'M':
-                        bits.append(0)
                 bits.extend((glyph>>shift)&1 for shift in range(width-1,-1,-1))
             margin = 2 if value is not None else (40-len(bits))//2
             assert margin+len(bits)<=40
