@@ -226,7 +226,7 @@ gun_sprite:
     lda #7
     sta $3f
     lda $e0
-    and #7
+    and #31
     tax
     lda kill_bars,x
     sta $88
@@ -249,7 +249,7 @@ hud_ink:
     sta $4e
     lda face,y
     sta $5c
-    lda #$38
+    lda face_colors,x
     sta $47
     lda $88
     and hud_window,y
@@ -1564,7 +1564,10 @@ def score_bank(assembler):
         (0x2b4,bytes((11,9,8,7))),
         (0x2e0,bytes((0,64,128,192))),
         (0x2e4,bytes((128,128,0,128,128,128,128,0,0,128,128,128,0,128,128,128))),
-        (0x2f4,bytes((0,192,24,216,3,195,27,219))),
+        # Enemy flags are interleaved with the armor and exit flags.
+        (0x2b8,bytes(sum(mask for flag,mask in ((1,192),(8,24),(16,3))
+                         if flags & flag) for flags in range(32))),
+        (0x3c0,bytes(0xc8 if flags & 2 else 0x38 for flags in range(32))),
         (0x300,bytes(255 if y in (0,1,14,15) else 0 for y in range(16))),
         (0x310,bytes(255 if 5<=y<=10 else 0 for y in range(16))),
         (0x320,bytes.fromhex('00 00 38 7c 6c 6c 7c 54 7c 44 7c 38 00 00 00 00')),
@@ -1850,7 +1853,8 @@ def build():
         'hud_window': (0xF710,b''),
         'face': (0xF720,b''),
         'health_bars': (0xF3F8, bytes((0,128,160,168,170,171))),
-        'kill_bars': (0xF6F4,b''),
+        'kill_bars': (0xF6B8,b''),
+        'face_colors': (0xF7C0,b''),
         'wall_forward': (0, bytes(sum(192 >> (2*i) for i in range(4) if n & (1 << i)) for n in range(16))),
         'wall_reverse': (0, bytes(sum(3 << (2*i) for i in range(4) if n & (1 << i)) for n in range(16))),
         'group_rows': (0xF746,bytes((3,3,2))),
@@ -1876,7 +1880,7 @@ def build():
     }
     tables['offset_low'] = (0xF6F8,bytes((0xF400+i*20)&255 for i in range(26)))
     tables['offset_high'] = (0xF713,bytes((0xF400+i*20)>>8 for i in range(26)))
-    switched = {'wall_scan_rows','rows','texture','ground','gun_art','fire_art','target_art','row_count','offset_low','offset_high','health_bars','group_rows','first_index_lo','hud_frame','hud_window','face','kill_bars'}
+    switched = {'wall_scan_rows','rows','texture','ground','gun_art','fire_art','target_art','row_count','offset_low','offset_high','health_bars','group_rows','first_index_lo','hud_frame','hud_window','face','kill_bars','face_colors'}
     def assemble(labels):
         for resolving in (False,True):
             address = 0xF800
