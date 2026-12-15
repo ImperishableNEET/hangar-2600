@@ -335,18 +335,20 @@ check_demo:
     bne demo_end
     bit $4c
     bpl demo_end
-    lda $f8
-    cmp #2
+    lda $8d
+    cmp #5
     bcs demo_end
-    lda $e8
-    lsr a
-    lsr a
-    lsr a
-    lsr a
-    lsr a
-    tax
-    lda demo_stick,x
+    ora #$f0
+    sta $f1
+    lda #0
+    sta $f0
+    lda #31
+    sta $3f
+    ldy $e8
+    lda ($f0),y
     sta $f2
+    lda $f5
+    sta $3f
     jmp health_check
 demo_end:
     jmp soft_reset
@@ -423,8 +425,16 @@ target:
     inc $ef
     dec $94
 trigger:
+    lda $f3
+    beq live_fire
+    lda $f2
+    and #1
+    bne release
+    beq fire_down
+live_fire:
     bit $4c
     bmi release
+fire_down:
     lda $83
     bne update
     inc $83
@@ -2101,6 +2111,22 @@ def results_bank(assembler):
     bank[0x6b0:0x6b0+len(code)]=code
     return bank
 
+def attract_inputs():
+    """Replay joystick inputs from the walkthrough, including the exit switch."""
+    inputs = bytearray([255]*1280)
+    for start, end, mask in (
+        (46,70,0x80), (89,113,0x40), (128,141,0x10), (162,194,0x40),
+        (213,237,0x10), (257,277,0x20), (304,336,0x80), (358,389,0x10),
+        (405,413,0x80), (431,440,0x10), (461,463,1), (505,507,1),
+        (538,556,0x10), (612,628,0x40), (645,661,0x10), (676,692,0x80),
+        (712,723,0x10), (752,776,0x80), (803,812,0x10), (842,850,0x40),
+        (1002,1004,1), (1033,1040,0x10), (1080,1082,1),
+    ):
+        for frame in range(start,end):
+            inputs[frame+1] &= 255 ^ mask
+    return inputs
+
+
 def build():
     walls = list(room_walls())
     walls.extend((((13.75,3.73),(14.48,3.73),4),((13.75,4.34),(13.75,3.73),4)))
@@ -2127,7 +2153,6 @@ def build():
     assert len(poses)<=256
 
     tables = {
-        'demo_stick': (0,bytes((0xef,0xef,0x7f,0xef,0xbf,0xef,0x7f,0xff))),
         'ground': (0xF100, bytes((0xF2 if y<24 else 0x04 if y<50 else 0x02) if y<64 else
                                  (0x02 if y<96 else 0x00) for y in range(128))),
         'gun_art': (0xF380, bytes([0xFF]*16)+WEAPON),
@@ -2263,6 +2288,7 @@ def build():
     rom[7*2048+0x400:8*2048]=score_bank(assembler)
     rom[15*2048:16*2048]=title_bank(assembler)
     rom[23*2048:24*2048]=results_bank(assembler)
+    rom[31*2048:31*2048+1280]=attract_inputs()
     rom[-2048:]=fixed
     return rom
 
