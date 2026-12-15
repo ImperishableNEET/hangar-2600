@@ -71,6 +71,9 @@ start_game:
     sta $97
     jsr camera
     jsr enemy
+    lda $f3
+    bne frame
+    sta $42
 frame:
     lda #2
     sta $41
@@ -235,14 +238,17 @@ gun_sprite:
     lda #7
     sta $3f
     lda $e0
-    and #31
-    tax
-    lda kill_bars,x
+    and #2
+    beq armor_gauge_ready
+    lda #$db
+armor_gauge_ready:
     sta $88
+    lda #$3a
+    sta $47
     lda #$20
     ldy $e9
     cpy #3
-    bcc pained_face
+    bcc exhausted_face
     ldy $ea
     bne pained_face
     ldy $e8
@@ -252,34 +258,30 @@ gun_sprite:
     bne healthy_face
 pained_face:
     lda #$a0
+    bne healthy_face
+exhausted_face:
+    lda #$f0
 healthy_face:
     sta $f0
     lda #$f7
     sta $f1
     ldy #15
 hud:
-    lda $e0
-    and #4
-    bne hud_clear
     lda hud_steel,y
-    bne hud_ink
-hud_clear:
-    lda #$c8
-hud_ink:
     sta $48
-    lda hud_frame,y
-    sta $4d
-    sta $4f
     lda $8a
     and hud_window,y
     sta $4e
+    lda hud_frame,y
+    sta $4d
+    sta $4f
     lda ($f0),y
     sta $5c
-    lda face_colors,x
-    sta $47
     lda $88
     and hud_window,y
     sta $4e
+    lda armor_ink,y
+    sta $48
     sta $42
     dey
     bpl hud
@@ -688,7 +690,7 @@ carpet_rows:
     lda $99
     beq dry
     ldx #2
-    stx $98
+    stx $91
     ldy #15
 pool_group:
     lda $e1,x
@@ -722,9 +724,9 @@ water_row:
     dey
     dec $9c
     bne water_row
-    ldx $98
+    ldx $91
     dex
-    stx $98
+    stx $91
     bpl pool_group
 dry:
     jmp door_rows
@@ -865,9 +867,6 @@ locate:
     bcs blocked
     adc first_index_lo,y
     sta $84
-    lda #0
-    adc #0
-    sta $85
     clc
 blocked:
     rts
@@ -977,9 +976,13 @@ copy_floor:
     sta $dc,x
     dex
     bpl copy_floor
+    ldy #28
+    lda ($86),y
+    sta $85
     ldx $f5
     stx $3f
-    jmp carpet_rows
+    jsr carpet_rows
+    jmp $f4a0
 door_rows:
     lda $89
     beq door_done
@@ -1741,15 +1744,16 @@ def score_bank(assembler):
         # Enemy flags are interleaved with the armor and exit flags.
         (0x2b8,bytes(sum(mask for flag,mask in ((1,192),(8,24),(16,3))
                          if flags & flag) for flags in range(32))),
-        (0x3c0,bytes(0xc8 if flags & 2 else 0x38 for flags in range(32))),
+        (0x3c0,bytes(0x08 if y in (0,15) else 0xc8 for y in range(16))),
         (0x3e0,bytes(0x08 if y in (0,15) else 0x04 if y in (1,14)
                      else 0x36 for y in range(16))),
-        (0x300,bytes(255 if y in (0,1,14,15) else 0 for y in range(16))),
+        (0x300,bytes(255 if y in (0,15) else 0 for y in range(16))),
         (0x310,bytes(255 if 5<=y<=10 else 0 for y in range(16))),
-        (0x320,bytes.fromhex('00 18 3c 7e 66 6e 7e 56 7e 66 7e 3c 18 00 00 00')),
+        (0x320,bytes.fromhex('00 18 3c 7e 66 7e 5a 7e 7e 42 7e 3c 18 00 00 00')),
         (0x330,projector),(0x080,room),
-        (0x3a0,bytes.fromhex("00 18 3c 7e 66 6e 7e 56 6e 46 7e 3c 18 00 00 00")),
+        (0x3a0,bytes.fromhex("00 18 3c 7e 66 5a 5a 7e 66 42 7e 3c 18 00 00 00")),
         (0x3d0,bytes.fromhex("00 18 3c 7e 66 7e 7e 44 7e 66 7e 3c 18 00 00 00")),
+        (0x3f0,bytes.fromhex("00 18 3c 7e 66 42 66 7e 66 66 7e 3c 18 00 00 00")),
     ):
         program[offset:offset+len(data)] = data
     return program
@@ -2173,7 +2177,7 @@ result_delay:
 result_done:
     ldx $e9
     bne result_return
-    lda #26
+    lda #25
     sta $0296
 result_return:
     rts
@@ -2398,6 +2402,46 @@ floor_extension_delay:
     rts
 """
 
+NEAR_FLOOR_ROWS = """
+    lda $85
+    and #15
+    tax
+    lda $f608,x
+    ora $a7
+    sta $af
+    lda $f6f8,x
+    ora $b7
+    sta $bf
+    lda $85
+    lsr a
+    lsr a
+    lsr a
+    lsr a
+    tax
+    lda $f6f8,x
+    ora $c7
+    sta $cf
+    lda $f608,x
+    ora $d7
+    sta $df
+    rts
+"""
+
+
+def near_floor_mask(pose, heading):
+    angle = heading*pi/32
+    dx,dy = cos(angle),sin(angle)
+    mask=0
+    for column,bit in enumerate((1,2,4,8,128,64,32,16)):
+        offset=(column-3.5)*.18
+        x=pose[0]+.75*(dx-offset*dy)
+        y=pose[1]+.75*(dy+offset*dx)
+        carpet=4.31 <= x < 7.7 and 1.5 <= y <= 3.5
+        if is_open(x,y) and not is_slime(x,y) and not carpet:
+            mask |= bit
+    return mask
+
+
 def build():
     walls = list(room_walls())
     walls.extend((((13.75,3.73),(14.48,3.73),4),((13.75,4.34),(13.75,3.73),4)))
@@ -2435,9 +2479,9 @@ def build():
         'hud_frame': (0xF700,b''),
         'hud_window': (0xF710,b''),
         'face': (0xF720,b''),
-        'health_bars': (0xF3F8, bytes((0,192,240,252,254,255))),
+        'health_bars': (0xF3F8, bytes((0,128,160,168,170,171))),
         'kill_bars': (0xF6B8,b''),
-        'face_colors': (0xF7C0,b''),
+        'armor_ink': (0xF7C0,b''),
         'hud_steel': (0xF7E0,b''),
         'wall_forward': (0, bytes(sum(192 >> (2*i) for i in range(4) if n & (1 << i)) for n in range(16))),
         'wall_reverse': (0, bytes(sum(3 << (2*i) for i in range(4) if n & (1 << i)) for n in range(16))),
@@ -2462,7 +2506,7 @@ def build():
         'pf1': (0xF608,bytes((240 if n&1 else 0)|(15 if n&2 else 0) for n in range(16))),
         'pf2': (0xF6F8,bytes((15 if n&4 else 0)|(240 if n&8 else 0) for n in range(16))),
     }
-    switched = {'door_trim','pf1','pf2','vx','vy','wall_scan_rows','rows','texture','ground','gun_art','fire_art','target_art','row_count','health_bars','group_rows','first_index_lo','hud_frame','hud_window','face','kill_bars','face_colors','hud_steel'}
+    switched = {'door_trim','pf1','pf2','vx','vy','wall_scan_rows','rows','texture','ground','gun_art','fire_art','target_art','row_count','health_bars','group_rows','first_index_lo','hud_frame','hud_window','face','kill_bars','armor_ink','hud_steel'}
     def assemble(labels):
         for resolving in (False,True):
             address = 0xF800
@@ -2515,6 +2559,8 @@ def build():
     shared=bytearray(2048)
     floor_extension=orb_routine(assembler,0xF440,FLOOR_EXTENSION)
     shared[0x440:0x440+len(floor_extension)]=floor_extension
+    near_rows=orb_routine(assembler,0xF4A0,NEAR_FLOOR_ROWS)
+    shared[0x4a0:0x4a0+len(near_rows)]=near_rows
     bob=orb_routine(assembler,0xF708,WEAPON_BOB)
     assert len(bob)<=0x26
     shared[0x708:0x708+len(bob)]=bob
@@ -2557,13 +2603,14 @@ def build():
             across=sin(angle)
             window=(across>.2 and y<3.5 and 2.95<x+(3.5-y)*cos(angle)/across<4.25)
             packet+=bytes((guard_position(pose,heading,walls),middle if slime_view else window))
-            assert len(packet)==28
+            packet+=bytes((near_floor_mask(pose,heading),))
+            assert len(packet)==29
             packets.append(packet)
         assert len(packets)<=180
         for page in range(3):
             bank=64+3*heading+page
             offset=(62 if bank==255 else bank)*2048
-            addresses=[0xf0c0+i*28 for i in range(60)]
+            addresses=[0xf0c0+i*29 for i in range(60)]
             rom[offset:offset+60]=bytes(address&255 for address in addresses)
             rom[offset+0x60:offset+0x60+60]=bytes(address>>8 for address in addresses)
             records=b''.join(packets[page*60:(page+1)*60])
