@@ -2,13 +2,15 @@
 
 **Created and directed by Imperishable_NEET.**
 
-A **Doom E1M1 Demake** for the stock Atari 2600. Explore the blue-carpeted hangar, climb to the green armor, cross the slime, and reach the exit switch beyond the dark room.
+An experimental raycaster and **Doom E1M1 demake for the stock Atari 2600**.
 
 [**Play in your browser**](https://imperishableneet.github.io/hangar-2600/) · [**Watch gameplay with sound**](https://imperishableneet.github.io/hangar-2600/#video-heading) · [Download the Atari 2600 ROM](Hangar-2600.3f)
 
 > “I'd rather play Doom on Atari.”
 >
 > — The Angry Video Game Nerd, [*Friday the 13th*](https://www.imdb.com/title/tt1245935/characters/nm3005544/), the line that inspired this project.
+
+Explore the blue-carpeted hangar, climb to the green armor, cross the slime, and reach the exit switch beyond the dark room.
 
 ## Screenshots
 
@@ -18,35 +20,34 @@ A **Doom E1M1 Demake** for the stock Atari 2600. Explore the blue-carpeted hanga
 | **Courtyard window** | **Slime crossing** |
 | ![Pale blue sky and a low courtyard wall through the hangar window](screenshots/courtyard-window.png) | ![Zigzag walkway across the green slime](screenshots/slime-crossing.png) |
 
-Captured from the Atari 2600 ROM running in Stella. [Earlier screenshots](screenshots/before), plus matched comparisons for the [close wall](screenshots/close-wall.png) ([before](screenshots/before/close-wall.png)) and [far wall](screenshots/far-wall.png) ([before](screenshots/before/far-wall.png)).
-
-| Exit switch | Exit results |
-| --- | --- |
-| ![Amber lever plate on the dark-room wall](screenshots/exit-switch.png) | ![Exit results showing time, kills, and armor](screenshots/results.png) |
-
-[Game-over screen](screenshots/game-over.png)
-
-Turn right past the starting pillars to see the courtyard through the window.
+[Exit switch](screenshots/exit-switch.png) · [Exit results](screenshots/results.png) · [Game-over screen](screenshots/game-over.png)
 
 ## Play
 
-On the browser page, select **Play with sound**. Use the arrow keys to move and turn, and Space to fire or use. The page also has a video player for the [Stella walkthrough](Hangar-2600.mp4).
+Select **Play with sound** on the browser page, or open `Hangar-2600.3f` in Stella and press Fire. Up and Down move, Left and Right turn, and Fire shoots or uses a nearby switch. In the browser, Space acts as Fire.
 
-Open `Hangar-2600.3f` in Stella. Press Fire to start. Up and Down move, Left and Right turn, and Fire shoots or activates a nearby door or exit switch. Console Reset returns to the title screen.
+The red gauge shows health. Picking up armor restores health and lights the green indicator. After defeating the last imp, use the amber lever plate to finish. The results show time, kills, armor, and whether you found the hidden cache.
 
-The red gauge on the left shows health. Picking up armor restores health and lights the green indicator on the right. The portrait shows the player's condition, and the results card tracks kills.
+Fire starts a fresh run from Game Over and returns to the title from the completion screen. Console Reset also returns to the title.
 
-The face reacts to damage and low health. In the dark room, the single amber lever plate is the exit switch. After defeating the last imp, approach the plate and press Fire. The results show elapsed seconds, kills, and whether you picked up the armor. Press and release Fire to return to the title. Leave the title idle for about eight seconds to see the automatic walkthrough from the starting room through the exit results. During the run, move the stick or press Fire to return to the title.
+Leave the title idle for about eight seconds to watch the attract run from spawn to the exit results. Move the stick or press Fire during the demo to return to the title.
 
-The level contains a hidden, one-use health cache. The results card records whether you found it. If you run out of health, press and release Fire on the game-over card to start a fresh run in the hangar.
+## How it works
 
-The 512 KiB 3F cartridge uses bank switching, with no coprocessor or extra RAM. The build resolves BSP visibility and separately projects upper and lower wall edges across 16 screen strips. The 6507 reads eight bands of playfield masks from ROM, with four independently baked on each side of the horizon. The sunken carpet, slime, and raised armor stairs affect the wall bases and viewing height.
+The **512 KiB 3F cartridge** uses bank switching with a stock 6507 and TIA. The build resolves BSP visibility and projects separate upper and lower wall edges across 16 screen strips. During play, the 6507 reads those masks from ROM. The sunken carpet, slime, and armor stairs affect the wall bases and viewing height.
 
-The attract run replays joystick and Fire inputs through the normal game code. Watch the pillars overlap as the camera turns, the corridor bend into the slime room, and the ledge above the crossing. Those views show off the angled geometry, occlusion, and changes in floor level.
+There are **64 headings** and 11,520 views. Pillar side faces use alternating scanlines for shading, and a separate sample near the player’s feet shows the walkway edge. The TIA generates the soundtrack and sound effects. The attract run feeds recorded joystick and Fire inputs through the game code.
 
-The 11,520 views cover 64 headings and use 334,080 bytes of ROM, including 276,480 bytes of wall masks. Pillar side faces use alternating scanlines to distinguish them from the front faces as you turn. A separate row of floor samples close to the player's feet makes the safe edge of the slime walkway visible lower in the view. Shared graphics live in their own bank. Turning advances 5.625° every two frames while the stick is held. Both soundtrack voices and game effects are generated by the TIA. The included walkthrough was captured in Stella with in-game audio. Physical hardware remains untested.
+Stella verified **262 scanlines per complete NTSC frame** on the title screen, through the walkthrough, and across all 11,520 views. The screenshots and video were captured in Stella. Physical hardware remains untested.
 
-Stella verified 262 scanlines per complete NTSC frame on the title screen, on the walkthrough, and across all 11,520 views.
+<details>
+<summary>ROM layout and capture comparisons</summary>
+
+The views use 334,080 bytes of ROM, including 276,480 bytes of wall masks. Each view has four height bands on either side of the horizon. Shared graphics live in their own bank. The cartridge uses no coprocessor or extra RAM.
+
+[Earlier screenshots](screenshots/before) · [Close wall before](screenshots/before/close-wall.png) and [after](screenshots/close-wall.png) · [Far wall before](screenshots/before/far-wall.png) and [after](screenshots/far-wall.png)
+
+</details>
 
 ## Build
 
