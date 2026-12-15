@@ -7,7 +7,7 @@ from py65.utils.addressing import AddressParser
 
 # 80-81 fixed-point player position; 82 heading; 83 trigger latch.
 # 84-85 ROM cell index; 86-87 view pointer; 88-89 movement delta.
-# 8a-8d raster state; 90-91 candidate position; 92-94 cached view.
+# 8a-8c raster state; 8d elapsed frame high byte; 90-91 candidate position; 92-94 cached view.
 # a0-b7 and b8-cf hold the two halves of the TIA playfield.
 # de enemy mask, df defeated flags, e8 frame, e9 health, ea damage flash,
 # eb enemy flag, ec shot timer. The CPU stack grows down from ff.
@@ -230,6 +230,18 @@ gun_sprite:
     tax
     lda kill_bars,x
     sta $88
+    lda #$20
+    ldy $e9
+    cpy #3
+    bcc pained_face
+    ldy $ea
+    beq healthy_face
+pained_face:
+    lda #$a0
+healthy_face:
+    sta $f0
+    lda #$f7
+    sta $f1
     ldy #15
 hud:
     lda $e0
@@ -247,7 +259,7 @@ hud_ink:
     lda $8a
     and hud_window,y
     sta $4e
-    lda face,y
+    lda ($f0),y
     sta $5c
     lda face_colors,x
     sta $47
@@ -271,6 +283,7 @@ hud_ink:
     inc $e8
     bne score_clock_ready
     inc $f8
+    inc $8d
 score_clock_ready:
     jsr $f749
     lda $ea
@@ -309,6 +322,35 @@ live:
     bne controls
     jmp soft_reset
 controls:
+    lda $e0
+    and #4
+    beq check_demo
+    jmp show_results
+check_demo:
+    lda $0280
+    sta $f2
+    ldx $f3
+    beq health_check
+    cmp #255
+    bne demo_end
+    bit $4c
+    bpl demo_end
+    lda $f8
+    cmp #2
+    bcs demo_end
+    lda $e8
+    lsr a
+    lsr a
+    lsr a
+    lsr a
+    lsr a
+    tax
+    lda demo_stick,x
+    sta $f2
+    jmp health_check
+demo_end:
+    jmp soft_reset
+health_check:
     lda $e9
     bne occupied
     jmp wait
@@ -316,13 +358,13 @@ occupied:
     lda $e8
     and #3
     bne walk
-    lda $0280
+    lda $f2
     and #$40
     bne right
     dec $82
     jmp clamp_turn
 right:
-    lda $0280
+    lda $f2
     and #$80
     bne walk
     inc $82
@@ -331,10 +373,10 @@ clamp_turn:
     and #31
     sta $82
 walk:
-    lda $0280
+    lda $f2
     and #$10
     beq forward
-    lda $0280
+    lda $f2
     and #$20
     bne target
     lda $82
@@ -416,8 +458,9 @@ shot:
     bcc update
     cmp #11
     bcs update
-    lda $e0
-    ora $eb
+    lda $eb
+    sta $9d
+    ora $e0
     sta $e0
     bne update
 release:
@@ -441,6 +484,12 @@ wait_timer:
     sta $42
     sta $42
     jmp frame
+
+show_results:
+    lda #23
+    sta $3f
+    jsr $f6b0
+    jmp soft_reset
 
 enemy:
     lda #0
@@ -650,7 +699,9 @@ dry:
 guard_view:
     lda $ef
     cmp #8
-    bcc panel_view
+    bcs guard_room
+    jmp panel_view
+guard_room:
     ldx #1
     lda $80
     cmp #174
@@ -669,15 +720,22 @@ actor_kind:
     beq save_actor
     lda $81
     cmp #137
-    bcc no_guard
+    bcc early_no_guard
     lda #2
     sta $89
     jmp panel_sprite
+early_no_guard:
+    rts
 save_actor:
     stx $9a
     txa
     and $e0
+    beq actor_visible
+    cpx $9d
     bne no_guard
+    lda $ec
+    beq no_guard
+actor_visible:
     lda $8c
     and #15
     beq no_guard
@@ -695,7 +753,33 @@ guard_far:
     lda #0
 guard_size:
     sta $e4
+    txa
+    and $e0
+    beq live_pose
+    lda #$70
+    sta $9e
+    lda #$ff
+    sta $9f
+    ldy $ec
+    lda #$36
+    cpy #4
+    bcc corpse_ink
+    lda #$3e
+corpse_ink:
+    sta $e5
+    jmp show_object
+live_pose:
+    lda $93
+    bne attack_pose
+    lda $e8
+    and #16
+    beq enemy_pose_ready
+attack_pose:
+    lda #$ff
+    bne set_enemy_pose
+enemy_pose_ready:
     lda #$f2
+set_enemy_pose:
     sta $9f
     lda $ea
     beq cool_guard
@@ -751,7 +835,7 @@ locate:
     bcs blocked
     adc first_index_lo,y
     sta $84
-    lda first_index_hi,y
+    lda #0
     adc #0
     sta $85
     clc
@@ -1186,9 +1270,9 @@ def orb_routine(assembler, start, lines):
                 labels[line[:-1]] = address
                 continue
             parts = line.split()
-            if parts[0] in ('bcc','bcs','beq','bne','bmi','bpl','jmp') and parts[1].isidentifier():
+            if parts[0] in ('bcc','bcs','beq','bne','bmi','bpl','jmp','jsr') and parts[1].isidentifier():
                 target = labels.get(parts[1],address)
-                if resolving and parts[0] != 'jmp':
+                if resolving and parts[0] not in ('jmp','jsr'):
                     assert -128 <= target-address-2 <= 127,line
                 line = f'{parts[0]} ${target:04x}'
             instruction = assembler.assemble(line,address)
@@ -1572,6 +1656,7 @@ def score_bank(assembler):
         (0x310,bytes(255 if 5<=y<=10 else 0 for y in range(16))),
         (0x320,bytes.fromhex('00 00 38 7c 6c 6c 7c 54 7c 44 7c 38 00 00 00 00')),
         (0x330,projector),(0x080,room),
+        (0x3a0,bytes.fromhex("00 00 38 7c 64 6c 7c 54 6c 44 7c 38 00 00 00 00")),
     ):
         program[offset:offset+len(data)] = data
     return program
@@ -1589,6 +1674,9 @@ TITLE = """
     sta $66
 title_frame:
     inc $84
+    bne title_clock_ready
+    inc $85
+title_clock_ready:
     lda #2
     sta $41
     sta $40
@@ -1717,6 +1805,11 @@ title_overscan:
 title_released:
     lda $80
     bne title_start_game
+    lda $85
+    cmp #2
+    bcc title_keep_waiting
+    inc $f3
+    bne title_start_game
 title_keep_waiting:
     ldx #6
 title_idle:
@@ -1815,6 +1908,199 @@ def title_bank(assembler):
     return bank
 
 
+# Bank 23 uses the empty eighth view bank for heading two.
+RESULTS = """
+    lda #0
+    sta $59
+    sta $5a
+    sta $4a
+    sta $5b
+    sta $5c
+    sta $5e
+    sta $4d
+    sta $4f
+    sta $49
+    ldx $8d
+    cpx #24
+    bcs cap_time
+    ldy $e8
+    lda $f3d8,x
+    clc
+    adc $f500,y
+    cmp #60
+    lda $f3c0,x
+    adc $f400,y
+    cmp #100
+    bcc save_time
+cap_time:
+    lda #99
+save_time:
+    ldx #0
+    jsr result_number
+    lda $e0
+    and #25
+    tay
+    lda $f690,y
+    ldx #5
+    jsr result_number
+    lda $e0
+    and #2
+    lsr a
+    ldx #10
+    jsr result_number
+    lda #0
+    sta $83
+result_enter_wait:
+    lda $0284
+    bne result_enter_wait
+    sta $42
+    sta $42
+    sta $42
+result_frame:
+    lda #2
+    sta $41
+    sta $40
+    sta $42
+    sta $42
+    sta $42
+    lda #0
+    sta $40
+    ldx #38
+result_blank:
+    sta $42
+    dex
+    bne result_blank
+    lda #$ca
+    sta $48
+    lda #0
+    sta $41
+    ldy #191
+result_line:
+    lda $f000,y
+    sta $4d
+    lda $f100,y
+    sta $4e
+    lda $f200,y
+    sta $4f
+    lda $f300,y
+    tax
+    nop
+    nop
+    nop
+    lda #0
+    sta $4d
+    lda $90,x
+    sta $4e
+    lda #0
+    sta $4f
+    sta $42
+    dey
+    cpy #255
+    bne result_line
+    lda #2
+    sta $41
+    lda #32
+    sta $0296
+    bit $4c
+    bmi result_release
+    lda $83
+    beq result_delay
+    lda #2
+    sta $83
+    bne result_delay
+result_release:
+    lda $83
+    cmp #2
+    beq result_done
+    lda #1
+    sta $83
+result_delay:
+    lda $0284
+    bne result_delay
+    sta $42
+    sta $42
+    sta $42
+    jmp result_frame
+result_done:
+    rts
+
+result_number:
+    ldy #0
+result_tens:
+    cmp #10
+    bcc result_digit
+    sbc #10
+    iny
+    bne result_tens
+result_digit:
+    sta $81
+    tya
+    asl a
+    asl a
+    asl a
+    tay
+    lda $81
+    asl a
+    asl a
+    asl a
+    sta $81
+    sty $82
+    lda #5
+    sta $80
+result_glyph:
+    ldy $82
+    lda $f600,y
+    asl a
+    asl a
+    asl a
+    asl a
+    ldy $81
+    ora $f600,y
+    sta $90,x
+    inc $81
+    inc $82
+    inx
+    dec $80
+    bne result_glyph
+    lda #0
+    sta $9f
+    rts
+"""
+
+
+def results_bank(assembler):
+    bank=bytearray(2048)
+    font = dict(TEXT_FONT, X=(10,10,4,10,10), K=(10,12,8,12,10), O=(4,10,10,10,4),
+                C=(6,8,8,8,6), U=(10,10,10,10,4),
+                D=(12,10,10,10,12),
+                **{'1':(4,12,4,4,14),'3':(12,2,4,2,12),
+                   '4':(10,10,14,2,2),'5':(14,8,12,2,12),
+                   '7':(14,2,4,4,4),'8':(4,10,4,10,4),'9':(4,10,6,2,12)})
+    bank[0x300:0x3c0]=bytes([15]*192)
+    for label, top, value in (('EXIT',24,None),('TIME',66,0),
+                              ('KILLS',102,5),('ARMOR',138,10),('FIRE',166,None)):
+        for row in range(15):
+            scan=191-top-row
+            bits=[bit for c in label for bit in
+                  ((font[c][row//3]>>shift)&1 for shift in (3,2,1,0))]
+            bits=([0]+bits+[0]*20)[:20]
+            bank[scan]=sum(v<<(4+i) for i,v in enumerate(bits[:4]))
+            bank[0x100+scan]=sum(v<<(7-i) for i,v in enumerate(bits[4:12]))
+            bank[0x200+scan]=sum(v<<i for i,v in enumerate(bits[12:20]))
+            if value is not None:
+                bank[0x300+scan]=value+row//3
+    for digit in range(10):
+        bank[0x600+8*digit:0x605+8*digit]=bytes(font[str(digit)])
+    bank[0x690:0x6b0]=bytes((flags&25).bit_count() for flags in range(32))
+    bank[0x3c0:0x3d8]=bytes(n*256//60 for n in range(24))
+    bank[0x3d8:0x3f0]=bytes(n*256%60 for n in range(24))
+    bank[0x400:0x500]=bytes(n//60 for n in range(256))
+    bank[0x500:0x600]=bytes(n%60 for n in range(256))
+    code=orb_routine(assembler,0xF6B0,RESULTS)
+    assert len(code)<=0x150,len(code)
+    bank[0x6b0:0x6b0+len(code)]=code
+    return bank
+
 def build():
     walls = list(room_walls())
     walls.extend((((13.75,3.73),(14.48,3.73),4),((13.75,4.34),(13.75,3.73),4)))
@@ -1828,7 +2114,7 @@ def build():
         assert partition(list(clipped_leaf_walls(walls,lo,hi)),nodes)==0
         leaves.append(nodes)
     poses = []
-    starts, counts, index_lo, index_hi = [], [], [], []
+    starts, counts, index_lo = [], [], []
     for row in range(24):
         y = (row+.5)*.5-3.25
         columns = [column for column in range(32) if is_open((column+.5)*.5,y)]
@@ -1837,22 +2123,22 @@ def build():
         starts.append(columns[0] if columns else 0)
         counts.append(len(columns))
         index_lo.append(len(poses)&255)
-        index_hi.append(len(poses)>>8)
         poses.extend(((column+.5)*.5,y) for column in columns)
-    assert len(poses)<=512
+    assert len(poses)<=256
 
     tables = {
+        'demo_stick': (0,bytes((0xef,0xef,0x7f,0xef,0xbf,0xef,0x7f,0xff))),
         'ground': (0xF100, bytes((0xF2 if y<24 else 0x04 if y<50 else 0x02) if y<64 else
                                  (0x02 if y<96 else 0x00) for y in range(128))),
         'gun_art': (0xF380, bytes([0xFF]*16)+WEAPON),
         'fire_art': (0xF3B0, bytes([0xFF]*16)+FLASH),
-        'texture': (0xF080, bytes(((0xF4 if y%16 in (0,1) else 0xF2) if y<64 else
-                                  (0xF4 if y%24<2 else 0xF2 if y%24<17 else 0xF6))
+        'texture': (0xF080, bytes(((0xF4 if y%16 in (0,1) else 0xF2 if y>=24 else 0xF6) if y<64 else
+                                  (0xF2 if y<80 else 0xF4 if y<104 else 0xF8 if y%8<2 else 0xF6))
                                   if y%12!=11 else 0x02 for y in range(128))),
         'hud_frame': (0xF700,b''),
         'hud_window': (0xF710,b''),
         'face': (0xF720,b''),
-        'health_bars': (0xF3F8, bytes((0,128,160,168,170,171))),
+        'health_bars': (0xF3F8, bytes((0,192,240,252,254,255))),
         'kill_bars': (0xF6B8,b''),
         'face_colors': (0xF7C0,b''),
         'wall_forward': (0, bytes(sum(192 >> (2*i) for i in range(4) if n & (1 << i)) for n in range(16))),
@@ -1869,18 +2155,17 @@ def build():
         'wall_scan_rows': (0xF620,bytes((y-64 if y>=64 else 63-y)//8 for y in range(128))),
         'rows': (0xF000, bytes((y-64)*8//64 if y>=64 else (63-y)*8//64+8 for y in range(128))),
         'weapon_tones': (0xF680, bytes([0x36]*16)+WEAPON_TONES),
-        'vx': (0xF6B0,bytes(round(2*cos(h*pi/16))&255 for h in range(32))),
-        'vy': (0xF6D0,bytes(round(2*sin(h*pi/16))&255 for h in range(32))),
+        'vx': (0xF6A0,bytes(round(2*cos(h*pi/16))&255 for h in range(32))),
+        'vy': (0xF6C0,bytes(round(2*sin(h*pi/16))&255 for h in range(32))),
         'target_art': (0xF200,bytes(ENEMY[y-59] if 59<=y<59+len(ENEMY) else 0 for y in range(128))),
         'row_count': (0xF3E0,bytes(counts)),
         'first_index_lo': (0xF72E,bytes(index_lo)),
         'pf1': (0xF4F0,bytes((240 if n&1 else 0)|(15 if n&2 else 0) for n in range(16))),
         'pf2': (0xF4E0,bytes((15 if n&4 else 0)|(240 if n&8 else 0) for n in range(16))),
-        'first_index_hi': (0xFC40,bytes(index_hi)),
     }
     tables['offset_low'] = (0xF6F8,bytes((0xF400+i*20)&255 for i in range(26)))
     tables['offset_high'] = (0xF713,bytes((0xF400+i*20)>>8 for i in range(26)))
-    switched = {'wall_scan_rows','rows','texture','ground','gun_art','fire_art','target_art','row_count','offset_low','offset_high','health_bars','group_rows','first_index_lo','hud_frame','hud_window','face','kill_bars','face_colors'}
+    switched = {'vx','vy','wall_scan_rows','rows','texture','ground','gun_art','fire_art','target_art','row_count','offset_low','offset_high','health_bars','group_rows','first_index_lo','hud_frame','hud_window','face','kill_bars','face_colors'}
     def assemble(labels):
         for resolving in (False,True):
             address = 0xF800
@@ -1922,7 +2207,14 @@ def build():
     assert len(code)==size
     fixed=bytes(code)+bytes(fixed_tables)
     assert len(fixed)<=2042,len(fixed)
-    fixed=fixed.ljust(2042,b'\0')+bytes.fromhex('00 f8 00 f8 00 f8')
+    assert len(fixed) <= 0x700,len(fixed)
+    fixed=bytearray(fixed.ljust(2042,b'\0'))
+    for address, art in (
+        (0x700, bytes.fromhex('18 38 20 24 3c 3c 3c 7e ff db db ff 7e 3c 3c 7e 5a 7e 24 66')),
+        (0x770, bytes.fromhex('7e ff db ff 7e')),
+    ):
+        fixed[address+59:address+59+len(art)] = art
+    fixed=bytes(fixed)+bytes.fromhex('00 f8 00 f8 00 f8')
     shared=bytearray(2048)
     hazard=hazard_code(assembler)
     shared[0x749:0x749+len(hazard)]=hazard
@@ -1970,40 +2262,10 @@ def build():
             rom.extend(bank)
     rom[7*2048+0x400:8*2048]=score_bank(assembler)
     rom[15*2048:16*2048]=title_bank(assembler)
+    rom[23*2048:24*2048]=results_bank(assembler)
     rom[-2048:]=fixed
     return rom
 
 
 if __name__=='__main__':
     Path(__file__).with_name('Hangar-2600.3f').write_bytes(build())
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-

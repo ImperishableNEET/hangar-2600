@@ -20,6 +20,8 @@ A **Doom E1M1 Demake** for the stock Atari 2600. Explore the blue-carpeted hanga
 
 Captured from the Atari 2600 ROM running in Stella. [Before screenshots at the same positions](screenshots/before), plus matched comparisons for the [close wall](screenshots/close-wall.png) ([before](screenshots/before/close-wall.png)) and [far wall](screenshots/far-wall.png) ([before](screenshots/before/far-wall.png)).
 
+![Exit results showing time, kills, and armor](screenshots/results.png)
+
 ## Play
 
 On the browser page, select **Play with sound**. Use the arrow keys to move and turn, and Space to fire or use. The page also has a video player for the [Stella walkthrough](Hangar-2600.mp4).
@@ -27,6 +29,8 @@ On the browser page, select **Play with sound**. Use the arrow keys to move and 
 Open `Hangar-2600.3f` in Stella. Press Fire to start. Up and Down move, Left and Right turn, and Fire shoots or activates a nearby door or exit switch. Console Reset returns to the title screen.
 
 The left gauge shows health. Picking up armor restores health and turns the center face green. The three markers on the right track the enemies at the bulkhead, slime crossing, and dark room. The HUD frame turns green when you activate the exit.
+
+The face reacts to damage and low health. Activating the exit shows elapsed seconds, kills, and whether you picked up the armor. Press and release Fire to return to the title. Leave the title idle for about eight seconds to see the automatic walkthrough. Move the stick or press Fire to return to the title.
 
 The 512 KiB 3F cartridge uses bank switching, with no coprocessor or extra RAM. The build resolves BSP visibility and projects wall height across 16 screen strips. The 6507 reads the resulting playfield masks from ROM and uses them on both sides of a fixed horizon. Near walls cover more of the ceiling and floor, and their lower edges clip the carpet, slime, and stair patterns.
 
