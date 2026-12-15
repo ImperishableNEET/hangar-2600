@@ -6,7 +6,7 @@ An experimental raycaster and **Doom E1M1 demake for the stock Atari 2600**.
 
 [**Play in your browser**](https://imperishableneet.github.io/hangar-2600/) · [**Watch gameplay with sound**](https://imperishableneet.github.io/hangar-2600/#video-heading) · [Download the Atari 2600 ROM](Hangar-2600.3f)
 
-> “I'd rather play Doom on Atari.”
+> “I'd rather play Doom on Atari!”
 >
 > — The Angry Video Game Nerd, [*Friday the 13th*](https://www.imdb.com/title/tt1245935/characters/nm3005544/), the line that inspired this project.
 
