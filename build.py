@@ -498,7 +498,7 @@ wait_timer:
 show_results:
     lda #23
     sta $3f
-    jsr $f6b0
+    jsr $f6c0
     jmp soft_reset
 
 enemy:
@@ -1944,31 +1944,46 @@ RESULTS = """
     ldx $8d
     cpx #24
     bcs cap_time
-    ldy $e8
     lda $f3d8,x
     clc
-    adc $f500,y
-    cmp #60
-    lda $f3c0,x
-    adc $f400,y
+    adc $e8
+    sta $80
+    lda #0
+    adc #0
+    sta $81
+    ldy $f3c0,x
+time_remainder:
+    lda $80
+    sec
+    sbc #60
+    tax
+    lda $81
+    sbc #0
+    bcc whole_seconds
+    sta $81
+    stx $80
+    iny
+    bne time_remainder
+whole_seconds:
+    tya
     cmp #100
     bcc save_time
 cap_time:
     lda #99
 save_time:
     ldx #0
-    jsr result_number
+    jsr $f2c0
     lda $e0
     and #25
     tay
-    lda $f690,y
+    lda $f1c0,y
     ldx #5
-    jsr result_number
+    jsr $f2c0
     lda $e0
     and #2
     lsr a
     ldx #10
-    jsr result_number
+    jsr $f2c0
     ldx #4
 result_armor_digits:
     lda $9a,x
@@ -1978,6 +1993,8 @@ result_armor_digits:
     bpl result_armor_digits
     lda #0
     sta $83
+    sta $84
+    sta $9f
 result_enter_wait:
     lda $0284
     bne result_enter_wait
@@ -1993,12 +2010,22 @@ result_frame:
     sta $42
     lda #0
     sta $40
-    ldx #38
+    inc $84
+    lda $84
+    and #32
+    beq result_prompt_on
+    lda #$79
+    bne result_prompt_mask
+result_prompt_on:
+    lda #255
+result_prompt_mask:
+    sta $85
+    ldx #37
 result_blank:
     sta $42
     dex
     bne result_blank
-    lda #$ca
+    lda #0
     sta $48
     lda #0
     sta $41
@@ -2011,18 +2038,19 @@ result_line:
     lda $f200,y
     sta $4f
     lda $f300,y
-    tax
-    and #$f0
     sta $4d
-    txa
     and #15
     tax
     lda $90,x
+    ora $f400,y
     sta $4e
-    lda #0
+    lda $f500,y
     sta $4f
-    sta $42
     dey
+    lda $f600,y
+    and $85
+    sta $48
+    sta $42
     cpy #255
     bne result_line
     lda #2
@@ -2065,80 +2093,93 @@ result_digit:
     tya
     asl a
     asl a
-    asl a
+    sty $82
+    clc
+    adc $82
     tay
     lda $81
     asl a
     asl a
-    asl a
+    clc
+    adc $81
     sta $81
     sty $82
     lda #5
     sta $80
 result_glyph:
     ldy $82
-    lda $f600,y
+    lda $f0c0,y
     asl a
     asl a
     asl a
     asl a
     ldy $81
-    ora $f600,y
+    ora $f0c0,y
     sta $90,x
     inc $81
     inc $82
     inx
     dec $80
     bne result_glyph
-    lda #0
-    sta $9f
     rts
 """
 
 
 def results_bank(assembler):
     bank=bytearray(2048)
-    font = dict(TEXT_FONT, X=(10,10,4,10,10), K=(10,12,8,12,10), O=(4,10,10,10,4),
+    font = dict(TEXT_FONT, G=(6,8,10,10,6), X=(10,10,4,10,10), K=(10,12,8,12,10), O=(4,10,10,10,4),
                 C=(6,8,8,8,6), U=(10,10,10,10,4),
                 D=(12,10,10,10,12),
                 **{'1':(4,12,4,4,14),'3':(12,2,4,2,12),
                    '4':(10,10,14,2,2),'5':(14,8,12,2,12),
                    '7':(14,2,4,4,4),'8':(4,10,4,10,4),'9':(4,10,6,2,12)})
     bank[0x300:0x3c0]=bytes([15]*192)
-    for label, top, value in (('EXIT',24,None),('TIME',66,0),
-                              ('KILLS',102,5),('ARMOR',138,10),('FIRE',166,None)):
-        for row in range(15):
+    for label, top, value, color in (
+        ('HANGAR',25,None,0x28), ('FINISHED',43,None,0x48),
+        ('TIME',78,0,0x08), ('KILLS',99,5,0x08), ('ARMOR',120,10,0x08),
+        ('PRESS FIRE',158,None,0x86),
+    ):
+        for row in range(10):
             scan=191-top-row
             bits=[]
             for i,char in enumerate(label):
                 if char == 'M':
-                    glyph, width = (17,27,21,17,17)[row//3], 5
+                    glyph, width = (17,27,21,17,17)[row//2], 5
+                elif char == 'N':
+                    glyph, width = font[char][row//2], 4
+                elif char == ' ':
+                    glyph, width = 0, 1
                 else:
-                    glyph, width = font[char][row//3]>>1, 3
+                    glyph, width = font[char][row//2]>>1, 3
                 if bits:
                     bits.append(0)
                     if label == 'ARMOR' and (char == 'M' or label[i-1] == 'M'):
                         bits.append(0)
                 bits.extend((glyph>>shift)&1 for shift in range(width-1,-1,-1))
-            bits=[0]*max(1,(20-len(bits))//2)+bits
-            assert len(bits)<=24
-            bits=(bits+[0]*24)[:24]
-            bank[scan]=sum(v<<(4+i) for i,v in enumerate(bits[:4]))
-            bank[0x100+scan]=sum(v<<(7-i) for i,v in enumerate(bits[4:12]))
-            bank[0x200+scan]=sum(v<<i for i,v in enumerate(bits[12:20]))
+            margin = 2 if value is not None else (40-len(bits))//2
+            assert margin+len(bits)<=40
+            bits=([0]*margin+bits+[0]*40)[:40]
+            for side, start in enumerate((0,20)):
+                half=bits[start:start+20]
+                bank[(0x300 if side else 0)+scan] |= sum(v<<(4+i) for i,v in enumerate(half[:4]))
+                bank[(0x400 if side else 0x100)+scan] = sum(v<<(7-i) for i,v in enumerate(half[4:12]))
+                bank[(0x500 if side else 0x200)+scan] = sum(v<<i for i,v in enumerate(half[12:]))
             if value is not None:
-                bank[0x300+scan]=value+row//3
-            bank[0x300+scan] |= sum(v<<(4+i) for i,v in enumerate(bits[20:24]))
+                bank[0x300+scan]=(bank[0x300+scan]&0xf0) | (value+row//2)
+            bank[0x600+scan]=color
     for digit in range(10):
-        bank[0x600+8*digit:0x605+8*digit]=bytes(font[str(digit)])
-    bank[0x690:0x6b0]=bytes((flags&25).bit_count() for flags in range(32))
+        address = 0x0c0+5*digit
+        bank[address:address+5]=bytes(font[str(digit)])
+    bank[0x1c0:0x1e0]=bytes((flags&25).bit_count() for flags in range(32))
     bank[0x3c0:0x3d8]=bytes(n*256//60 for n in range(24))
     bank[0x3d8:0x3f0]=bytes(n*256%60 for n in range(24))
-    bank[0x400:0x500]=bytes(n//60 for n in range(256))
-    bank[0x500:0x600]=bytes(n%60 for n in range(256))
-    code=orb_routine(assembler,0xF6B0,RESULTS)
-    assert len(code)<=0x150,len(code)
-    bank[0x6b0:0x6b0+len(code)]=code
+    kernel, _, formatter = RESULTS.partition('result_number:')
+    digits = orb_routine(assembler,0xF2C0,formatter)
+    assert len(digits)<=64,len(digits)
+    bank[0x2c0:0x2c0+len(digits)]=digits
+    code=orb_routine(assembler,0xF6C0,kernel)
+    assert len(code)<=0x140,len(code)
+    bank[0x6c0:0x6c0+len(code)]=code
     return bank
 
 def attract_inputs():
