@@ -1987,7 +1987,7 @@ save_time:
     ldx #4
 result_armor_digits:
     lda $9a,x
-    and #15
+    and #$f0
     sta $9a,x
     dex
     bpl result_armor_digits
@@ -2041,10 +2041,10 @@ result_line:
     sta $4d
     and #15
     tax
-    lda $90,x
-    ora $f400,y
+    lda $f400,y
     sta $4e
-    lda $f500,y
+    lda $90,x
+    ora $f500,y
     sta $4f
     dey
     lda $f600,y
@@ -2107,13 +2107,13 @@ result_digit:
     lda #5
     sta $80
 result_glyph:
-    ldy $82
+    ldy $81
     lda $f0c0,y
     asl a
     asl a
     asl a
     asl a
-    ldy $81
+    ldy $82
     ora $f0c0,y
     sta $90,x
     inc $81
@@ -2142,7 +2142,7 @@ def results_bank(assembler):
         for row in range(10):
             scan=191-top-row
             bits=[]
-            for i,char in enumerate(label):
+            for char in label:
                 if char == 'M':
                     glyph, width = (17,27,21,17,17)[row//2], 5
                 elif char == 'N':
@@ -2153,7 +2153,7 @@ def results_bank(assembler):
                     glyph, width = font[char][row//2]>>1, 3
                 if bits:
                     bits.append(0)
-                    if label == 'ARMOR' and (char == 'M' or label[i-1] == 'M'):
+                    if label == 'ARMOR' and char == 'M':
                         bits.append(0)
                 bits.extend((glyph>>shift)&1 for shift in range(width-1,-1,-1))
             margin = 2 if value is not None else (40-len(bits))//2
@@ -2169,7 +2169,10 @@ def results_bank(assembler):
             bank[0x600+scan]=color
     for digit in range(10):
         address = 0x0c0+5*digit
-        bank[address:address+5]=bytes(font[str(digit)])
+        # Right PF2 draws bit zero first, so reverse the digit rows.
+        bank[address:address+5]=bytes(
+            sum(((row>>bit)&1)<<(3-bit) for bit in range(4))
+            for row in font[str(digit)])
     bank[0x1c0:0x1e0]=bytes((flags&25).bit_count() for flags in range(32))
     bank[0x3c0:0x3d8]=bytes(n*256//60 for n in range(24))
     bank[0x3d8:0x3f0]=bytes(n*256%60 for n in range(24))
