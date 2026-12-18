@@ -1,5 +1,7 @@
 # Hangar 2600
 
+**Hangar editions**  **Stock** &middot; [DPC (1984 hardware)](https://github.com/ImperishableNEET/hangar-2600-dpc) &middot; [FX (ARM)](https://github.com/ImperishableNEET/hangar-2600-fx)
+
 **Created and directed by Imperishable_NEET.**
 
 An experimental raycaster and **Doom E1M1 demake for the stock Atari 2600**.
