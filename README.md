@@ -2,7 +2,7 @@
 
 An experimental Doom E1M1 demake for an unmodified NTSC Atari 2600. This edition uses a 32 KiB CDFJ+ cartridge with an ARM coprocessor for real-time BSP rendering.
 
-[Download the release](https://github.com/ImperishableNEET/hangar-2600-fx/releases/latest) · [Stella capture with sound](Hangar-FX.mp4) Â· [CDFJ+ ROM](Hangar-FX.cdf)
+[Download the release](https://github.com/ImperishableNEET/hangar-2600-fx/releases/latest) &middot; [Stella capture with sound](Hangar-FX.mp4) &middot; [CDFJ+ ROM](Hangar-FX.cdf)
 
 Open the ROM in a recent Stella with CDFJ+ support. Press Fire to play, or wait about three seconds for the attract run. Move forward and backward with Up and Down, rotate with Left and Right, and tap Fire to shoot, open the blue shutter or activate the exit. Reset returns to the title.
 
@@ -16,7 +16,7 @@ The HUD reads health, shells, face, armor and kills from left to right. Take the
 
 The HUD switches to a narrower sprite for the 10-row portrait. Watch for glances, blinks, a grin on armor pickup, recoil, pain and low-health shading.
 
-[Blue shutter](shutter.png) · [Exit results](results.png) · [Original stock edition](https://github.com/ImperishableNEET/hangar-2600)
+[Blue shutter](shutter.png) &middot; [Exit results](results.png) &middot; [Original stock edition](https://github.com/ImperishableNEET/hangar-2600)
 
 ## Architecture
 
