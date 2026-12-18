@@ -1,6 +1,6 @@
 # Hangar 2600 FX
 
-An experimental Doom E1M1 demake for an unmodified NTSC Atari 2600. This edition uses a 32 KiB CDFJ+ cartridge with an ARM coprocessor for real-time BSP rendering. Project creator and design direction by Imperishable_NEET.
+An experimental Doom E1M1 demake for an unmodified NTSC Atari 2600. This edition uses a 32 KiB CDFJ+ cartridge with an ARM coprocessor for real-time BSP rendering. Project creator and design direction by ImperishableNEET.
 
 [Download the release](https://github.com/ImperishableNEET/hangar-2600-fx/releases/latest) · [Stella capture with sound](Hangar-FX.mp4) Â· [CDFJ+ ROM](Hangar-FX.cdf)
 
