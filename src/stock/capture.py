@@ -3,7 +3,8 @@ import os, sys, subprocess, wave
 from pathlib import Path
 from PIL import Image
 
-p = Path(sys.argv[1])
+root = Path(__file__).resolve().parents[2]
+p = root / "media/stock"
 core = c.CDLL(os.environ["STELLA_CORE"])
 
 
@@ -120,7 +121,7 @@ def state(port, device, index, key):
 
 
 core.retro_init()
-rom = p / "Hangar-2600.3f"
+rom = root / "release" / "Hangar-2600.3f"
 data = c.create_string_buffer(rom.read_bytes())
 game = Game(os.fsencode(rom), c.cast(data, c.c_void_p), rom.stat().st_size, None)
 core.retro_load_game.argtypes = [c.POINTER(Game)]
@@ -135,7 +136,7 @@ work = TemporaryDirectory()
 silent = Path(work.name) / "picture.mp4"
 wav = Path(work.name) / "tia.wav"
 ff = ["ffmpeg", "-hide_banner", "-loglevel", "error", "-y"]
-mode = sys.argv[2] if len(sys.argv) > 2 else "movie"
+mode = sys.argv[1] if len(sys.argv) > 1 else "movie"
 manual = mode != "movie"
 enc = (
     None
@@ -252,11 +253,11 @@ for frame in range(total):
             else Image.new("RGB", (640, 480))
         )
         if frame in shots:
-            screen.save(p / "screenshots" / (shots[frame] + ".png"))
+            screen.save(p / (shots[frame] + ".png"))
         enc.stdin.write(screen.tobytes())
     if mode == "death" and frame == 220:
         last.resize((640, 480), Image.Resampling.NEAREST).save(
-            p / "screenshots/game-over.png"
+            p / "game-over.png"
         )
 print(mode, counts, bad, flush=True)
 finished = ram[96] & 4 and ram[105] > 0

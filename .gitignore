@@ -1,0 +1,6 @@
+__pycache__/
+*.pyc
+src/fx/arm.bin
+src/fx/engine.o
+src/fx/fx.elf
+src/fx/world.h
