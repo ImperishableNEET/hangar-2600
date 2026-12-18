@@ -2,7 +2,7 @@
 
 An experimental Doom E1M1 demake for an unmodified NTSC Atari 2600. This edition uses a 32 KiB CDFJ+ cartridge with an ARM coprocessor for real-time BSP rendering.
 
-[Download the release](https://github.com/ImperishableNEET/hangar-2600-fx/releases/latest) � [Stella capture with sound](Hangar-FX.mp4) · [CDFJ+ ROM](Hangar-FX.cdf)
+[Download the release](https://github.com/ImperishableNEET/hangar-2600-fx/releases/latest) · [Stella capture with sound](Hangar-FX.mp4) Â· [CDFJ+ ROM](Hangar-FX.cdf)
 
 Open the ROM in a recent Stella with CDFJ+ support. Press Fire to play, or wait about three seconds for the attract run. Move forward and backward with Up and Down, rotate with Left and Right, and tap Fire to shoot, open the blue shutter or activate the exit. Reset returns to the title.
 
@@ -14,13 +14,15 @@ The HUD reads health, shells, face, armor and kills from left to right. Take the
 | Armor stairs | Slime crossing |
 | ![Armor](armor.png) | ![Slime](crossing.png) |
 
-The HUD switches to a narrower sprite for the 11-row portrait. Watch for glances, blinks, a grin on armor pickup, recoil, pain and low-health shading.
+The HUD switches to a narrower sprite for the 10-row portrait. Watch for glances, blinks, a grin on armor pickup, recoil, pain and low-health shading.
 
-[Exit results](results.png) � [Original stock edition](https://github.com/ImperishableNEET/hangar-2600)
+[Blue shutter](shutter.png) · [Exit results](results.png) · [Original stock edition](https://github.com/ImperishableNEET/hangar-2600)
 
 ## Architecture
 
 The host builds a BSP by splitting the existing Hangar wall segments, and exports the tree, trigonometry and reciprocal tables, collision cells, music and demonstration inputs. The ARM7TDMI walks the tree front to back during play, clips and projects the segments and fills 40 columns with interpolated reciprocal depth. It also handles floor sampling, actor projection, gameplay, sprite data and the original Breach Current III score. No pre-rendered view packets are stored. The joystick steps through 128 headings.
+
+The renderer groups four consecutive rows into aligned 32-bit writes inside wall spans. The gate uses direct playfield masks for its two leaves.
 
 The 6507 reads the controls, calls the ARM twice per frame and drives the TIA from cartridge data streams. The 96 logical rows are doubled over 192 active scanlines. Music and effects use the two TIA voices. The cartridge supplies processing and RAM, so physical play requires compatible CDFJ+ cartridge hardware.
 

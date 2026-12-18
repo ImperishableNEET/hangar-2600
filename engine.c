@@ -128,25 +128,36 @@ static int toxic(int x, int y) {
     return 0;
   return (unsigned)(y - paths[(x - 184) >> 3]) >= 15;
 }
+// The 100-byte streams are word aligned. Fill four rows per read/modify/write
+// in the interior and keep the two partial ends byte-exact.
+static void span(volatile u8 *col, int bit, int y, int end, int striped) {
+  unsigned mask = striped ? bit * 0x00010001u : bit * 0x01010101u;
+  if (striped && (y & 1)) mask <<= 8;
+  for (; y < end && (y & 3); y++)
+    if (mask & (255u << ((y & 3) * 8))) col[y] |= bit;
+  for (; y + 4 <= end; y += 4)
+    *(volatile u32 *)(col + y) |= mask;
+  if (striped && (mask & 255) == 0) y++;
+  for (; y < end; y += striped ? 2 : 1) col[y] |= bit;
+}
 // A doorway is an overhead span, leaving the already projected room visible
 // below.
 static void portal(int planeX, int lo, int hi) {
   for (int x = 0; x < 40; x++) {
     int dx = view.c + ((view.s * (19 - x) * 38) >> 10);
-    int dy = view.s + ((view.c * (x - 19) * 38) >> 10);
-    if (dx < 48 || planeX <= g.x)
+    if (dx < 48)
       continue;
     int d = ((planeX - g.x) * recip[dx]) >> 12;
     if (d < 9 || d > 74 || view.depth[x] * d > 65536)
       continue;
+    int dy = view.s + ((view.c * (x - 19) * 38) >> 10);
     int across = g.y + ((dy * d) >> 8);
     if (across < lo || across > hi)
       continue;
     int h = recip[d * 16] >> 7;
     int nearPost = across < lo + 3 || across > hi - 3;
     int stop = nearPost ? MIN(81, 40 + h) : 40 - h;
-    for (int j = MAX(0, 40 - 2 * h); j < stop; j++)
-      dot(x, j);
+    span(&DS(plane[x], 0), bits[x], MAX(0, 40 - 2 * h), stop, 0);
   }
 }
 static void draw(int first, int last) {
@@ -184,18 +195,16 @@ static void draw(int first, int last) {
     }
   for (int x = first; x < last; x++) {
     int h = MIN(48, (view.depth[x] * 32) >> 12);
-    int m = view.material[x];
+    int m = view.depth[x] ? view.material[x] : 0;
     int top = MAX(0, 40 - h - (m % 8 == 2 ? (h * 3 >> 3) : 0)),
         bottom = MIN(84, 41 + h);
     if ((m & 7) == 3)
       top = 39;
     volatile u8 *col = &DS(plane[x], 0);
     int bit = bits[x];
-    for (int y = top; y < bottom; y += (m & 8 ? 2 : 1))
-      col[y] |= bit;
+    span(col, bit, top, bottom, m & 8);
     if ((m & 7) == 3)
-      for (int y = 0; y < 16; y++)
-        col[y] |= bit;
+      span(col, bit, 0, 16, 0);
     if (lookingUp) {
       for (int y = MAX(bottom, 46); y < 82; y++) {
         int limit = 6 + ((y - 46) >> 2);

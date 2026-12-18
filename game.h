@@ -5,15 +5,15 @@ static const u8 vest[] = {0x66, 0x66, 0xff, 0xff, 0x7e, 0x7e, 0x7e, 0x3c};
 static const u8 gun[] = {24, 60,  36,  36,  36,  60,  60,  126, 126,
                          90, 126, 126, 255, 255, 255, 126, 126};
 // Compact portrait on the double-width HUD sprite. Hair, brows, pupils,
- // nose and jaw use separate rows. The gun above uses quadruple width.
-static const u8 portraits[][11] = {
-  {60,126,126,126, 90, 90,118,126, 66, 60,24},
-  {60,126,126,126, 54, 54,118,126, 66, 60,24},
-  {60,126,126,126,108,108,118,126, 66, 60,24},
-  {60,126,126,126, 66,126,118,126, 66, 60,24},
-  {60,126,126,102, 90, 90,118, 66,126, 60,24},
-  {60,126,126, 90, 66,126,102,102, 66, 36,24},
-  {60,126,126,126, 90, 90,118, 66, 90, 36,24},
+// nose and jaw use separate rows. The gun above uses quadruple width.
+static const u8 portraits[][10] = {
+  {60,126,126,126, 90, 90,118,126,102, 60},
+  {60,126,126,126, 54, 54,118,126,102, 60},
+  {60,126,126,126,108,108,118,126,102, 60},
+  {60,126,126,126, 66,126,118,126,102, 60},
+  {60,126,126,102, 90, 90,118, 66,126, 60},
+  {60,126,126, 90, 66,126,102,102, 66, 60},
+  {60,126,126,126, 90, 90,118, 66, 90, 60},
 };
 static const u8 flash[] = {0x24, 0x5a, 0x3c, 0xff, 0x7e, 0x3c};
 static void sprite(int pos, int top, const u8 *art, int height, int ink,
@@ -50,8 +50,8 @@ static void weapon(int moving) {
   int mood = g.hit ? 5 : g.shot ? 4 : g.grin ? 6 :
              (g.time & 127) < 5 ? 3 : glance[(g.time >> 5) & 7];
   if (g.grin) g.grin--;
-  static const u8 skin[] = {0x24,0x26,0x3a,0x38,0x3e,0x3c,0x38,0x3a,0x36,0x38,0x34};
-  for (int i = 0; i < 11; i++) {
+  static const u8 skin[] = {0x24,0x26,0x3a,0x38,0x3e,0x3c,0x38,0x3a,0x3a,0x3a};
+  for (int i = 0; i < 10; i++) {
     DS(6, 85 + i) = portraits[mood][i] >> 1;
     DS(11, 84 + i) = g.hit ? 0x46 : g.hp <= 2 && (i==6 || i==7) ? 0x44 :
                       i==8 && mood==4 ? 14 : skin[i];
@@ -87,11 +87,16 @@ static void play(int trigger, int moving) {
     sprite(80 + (192 - g.angle) * 2, 40, vest, 8, 0xca, 2);
   if (!g.gate && g.x >= 115 && (g.angle < 40 || g.angle > 216)) {
     for (int y = 17; y < 66; y++) {
-      for (int j = 10; j < 30; j++)
-        dot(j, y);
-      DS(3, y) = (y & 7) ? 0x86 : 0x0a;
+      // Pack the two door leaves and rails directly into the TIA streams.
+      // Interrupt the center seam only at the lintel and sill.
+      int cap = y == 17 || y == 65;
+      DS(1,y) |= 3;
+      DS(2,y) = cap ? 255 : 127;
+      DS(7,y) = cap ? 240 : 224;
+      DS(8,y) |= 0xfc;
+      DS(3,y) = cap ? 0x0a : (y & 7) == 0 ? 0x82 : (y & 7) == 1 ? 0x8a : 0x86;
     }
-    sprite(80, 36, plate, 10, 0x2c, 1);
+    sprite(80, 35, plate, 10, (g.time & 32) ? 0x2e : 0x28, 1);
     if (trigger) {
       g.gate = 1;
       g.shot = 6;
@@ -170,8 +175,7 @@ static void play(int trigger, int moving) {
     if (dx * dx + dy * dy < 24) {
       damage();
       g.orb = 0;
-    }
-    if (++g.orb > 21)
+    } else if (++g.orb > 21)
       g.orb = 0;
   }
   if (toxic(g.x, g.y) && !(g.time & 31))

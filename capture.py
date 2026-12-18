@@ -135,7 +135,7 @@ work = TemporaryDirectory()
 silent = Path(work.name) / "picture.mp4"
 wav = Path(work.name) / "tia.wav"
 ff = ["ffmpeg", "-hide_banner", "-loglevel", "error", "-y"]
-enc = subprocess.Popen(
+enc = None if "manual" in sys.argv else subprocess.Popen(
     ff
     + [
         "-f",
