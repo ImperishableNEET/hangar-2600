@@ -4,7 +4,7 @@
 
 An experimental raycaster and **Doom E1M1 demake for the stock Atari 2600**.
 
-[**Play in your browser**](https://imperishableneet.github.io/hangar-2600/) · [**Watch gameplay with sound**](https://imperishableneet.github.io/hangar-2600/#video-heading) · [Download the Atari 2600 ROM](Hangar-2600.3f)
+[**Play in your browser**](https://imperishableneet.github.io/hangar-2600/) &middot; [**Watch gameplay with sound**](https://imperishableneet.github.io/hangar-2600/#video-heading) &middot; [Download the Atari 2600 ROM](Hangar-2600.3f)
 
 > “I'd rather play Doom on Atari!”
 >
@@ -20,7 +20,7 @@ Explore the blue-carpeted hangar, climb to the green armor, cross the slime, and
 | **Courtyard window** | **Slime crossing** |
 | ![Pale blue sky and a low courtyard wall through the hangar window](screenshots/courtyard-window.png) | ![Zigzag walkway across the green slime](screenshots/slime-crossing.png) |
 
-[Exit switch](screenshots/exit-switch.png) · [Exit results](screenshots/results.png) · [Game-over screen](screenshots/game-over.png)
+[Exit switch](screenshots/exit-switch.png) &middot; [Exit results](screenshots/results.png) &middot; [Game-over screen](screenshots/game-over.png)
 
 ## Play
 
@@ -45,7 +45,7 @@ Stella verified **262 scanlines per complete NTSC frame** on the title screen, t
 
 The views use 472,320 bytes of ROM, including 414,720 bytes of wall masks. Each 41-byte view stores three upper bands, six masks for the lower bands and shading, and five bytes of floor and object data. At the slime crossing, the six masks hold floor samples instead. Banks 1–240 each hold 48 views. Shared graphics live in their own bank. The cartridge uses no coprocessor or extra RAM.
 
-[Earlier screenshots](screenshots/before) · [Earlier wall-depth comparison, close](screenshots/close-wall.png) and [far](screenshots/far-wall.png)
+[Earlier screenshots](screenshots/before) &middot; [Earlier wall-depth comparison, close](screenshots/close-wall.png) and [far](screenshots/far-wall.png)
 
 </details>
 
