@@ -1543,49 +1543,6 @@ end:
 """
 
 
-# Source: Prokofiev, Toccata in D minor, Op.11, first edition,
-# printed pp. 3-4. A bar is eight sixteenths; None extends the last note.
-D_PEDAL = (50,38,50,38,50,38,50,38)
-# Group the octave drops 3+3+2 on the answering bars.
-D_ACCENTS = (38,50,50,38,50,50,38,50)
-A_FIGURE = (57,57,53,57,50,50,50,53)
-D_FIGURE = (62,62,58,62,55,55,55,58)
-TOCCATA_BARS = (
-    # I. Keep the printed opening's repeated note and low-octave attacks.
-    D_PEDAL, D_PEDAL, D_ACCENTS, D_PEDAL,
-    (50,38,50,53,50,38,50,53),
-    (50,38,50,54,50,38,50,54),
-    (50,50,38,50,51,50,49,50),
-    (50,38,50,38,50,38,50,None),
-
-    # II. Page 4's A-A-F-A-D-D-D-F and higher D-D-B-D-G-G-G-B cells.
-    A_FIGURE, A_FIGURE, A_FIGURE,
-    (57,57,53,57,50,50,53,55),
-    D_FIGURE, D_FIGURE, D_FIGURE,
-    (62,62,59,62,55,56,57,58),
-
-    # III. Extend the chromatic runs and unravel the thirds into a line.
-    (59,58,59,60,61,60,61,62),
-    (67,66,66,65,65,64,64,63),
-    (63,62,62,61,61,60,58,59),
-    (60,59,60,61,62,60,62,63),
-    (67,63,66,62,65,61,64,60),
-    (66,62,65,61,64,60,63,59),
-    (65,61,64,60,63,59,62,58),
-    (64,60,63,59,62,58,61,57),
-
-    # IV. Recast the chromatic climb against the low D and resolve.
-    (50,57,50,58,50,59,50,60),
-    (50,61,50,62,50,63,50,64),
-    (65,64,63,62,61,60,59,58),
-    (57,56,55,54,53,52,51,49),
-    (50,38,50,53,50,52,50,51),
-    (50,38,50,49,50,51,50,49),
-    D_ACCENTS,
-    (50,38,50,38,49,51,50,None),
-)
-
-
 SCORE_TICK = """
     jsr $f480
     jsr $f730
@@ -1602,7 +1559,7 @@ old_launch:
     cmp #224
     bcs drums
 lead:
-    lda $f8
+    lda $8d
     and #3
     tay
     lda $f6e0,y
@@ -1612,22 +1569,24 @@ lead:
     lsr a
     ora $8a
     tax
-    ldy $f500,x
-    lda $f600,y
+    lda $8d
+    and #4
+    bne second
+    lda $f000,x
+    jmp tone
+second:
+    lda $f100,x
+tone:
+    tax
+    lda $f640,x
     sta $58
-    lda $f630,y
+    lda $f660,x
     sta $56
     lda $e8
     and #3
+    ora $f680,x
     tax
-    lda $f660,y
-    cmp #2
-    bcc short_gate
-    lda $f6b4,x
-    bne lead_volume
-short_gate:
-    lda $f680,x
-lead_volume:
+    lda $f630,x
     sta $5a
 drums:
     ; Shot, hit, and enemy-attack voices retain channel 0.
@@ -1641,15 +1600,7 @@ drums:
 percussion:
     jsr $f3e0
     bcs end
-    lda $e8
-    and #15
-    tax
-    lda $f684,x
-    sta $55
-    lda $f694,x
-    sta $57
-    lda $f6a4,x
-    sta $59
+    jsr $f300
 end:
     rts
 """
@@ -1755,51 +1706,97 @@ interaction_pitch:
 def score_bank(assembler):
     driver = orb_routine(assembler, 0xF400, '\n'.join(
         line for line in SCORE_TICK.splitlines() if not line.lstrip().startswith(';')))
-    events = []
-    for bar in TOCCATA_BARS:
-        assert len(bar) == 8 and bar[0] is not None
-        for tone in bar:
-            if tone is None:
-                pitch, pulses = events[-1]
-                events[-1] = (pitch, pulses+1)
-            else:
-                events.append((tone,1))
-    keys = list(dict.fromkeys(events))
-    index = bytes(i for event in events for i in [keys.index(event)]*event[1])
-    divisors = bytearray()
-    controls = bytearray()
-    durations = bytearray()
-    for midi,ticks in keys:
-        hz = 440*2**((midi-69)/12)
-        # Put only the pedal on the coarse, growling /31 tone.
-        if midi in (38,50):
-            control,divider = 6,31
-        else:
-            control,divider = 12,6
-            if midi < 61:
-                hz*=2
-        divisor = min(range(32),key=lambda n:abs(31400/(divider*(n+1))/hz-1))
-        divisors.append(divisor)
-        controls.append(control)
-        # Gate the low pedal tightly. Let the upper register ring through
-        # the end of its pulse without changing the ROM event timeline.
-        durations.append(max(ticks,2) if midi>=57 else ticks)
-    assert len(index)==256 and len(keys)<=32 and len(driver)<256
+    # Breach Current III. Each group is one beat, each step four frames.
+    # Lowercase = muted, uppercase = open, dot = choke, dash = tie.
+    riffs = [
+        "eeeG -ee. B-ee XBA- eeGe .eB- --AA G-ee",
+        "eeeG -ee. B-ee XBA- G-eG eAe. D--B AAG-",
+        "gggG -gg. B-gg XBA- ggGg .gB- --AA G-gg",
+        "aaaC -aa. E-aa DCCA b.bb b.bb XAB- ....",
+        "D--- d.dd A-G- d.dd C--- c.cc G-E- c.cc",
+        "B--- b.bb G-E- b.bb A--- XB-- D-BA G-ee",
+        "eeeG -ee. B-ee XBA- eeGe .eB- --AA G-ee",
+        "eeeG -ee. B-ee XBA- D--B AAG- e... ....",
+        "e.ee .ee. G-A- e.ee .eeG -eA- X-B- e...",
+        "e.ee .ee. G-A- e.ee .eeG -eA- D-C- B-A-",
+        "c.cc .cc. E-G- c.cc .ccE -cG- A-G- E...",
+        "b.bb .bb. D-G- b.bb X-B- A-G- bbbb ....",
+        "D--- --BA G--A B--- C--- --AG E--G A---",
+        "B--- --AG E--G A--- X--- B--- D-BA G-ee",
+        "eeeG -ee. B-ee XBA- eeGe .eB- --AA G-ee",
+        "eeeG -ee. B-ee XBA- D-B- A-G- XBee ....",
+    ]
+    grooves = [
+        "K.hK S.h. KKh. S.hK", "K.hK S.K. K.hK SSh.",
+        "K..h h.K. S..h K.h.", "K.K. S.hK K.S. Sttt",
+        "KK.h S.KK .Kh. S.K.", "K..K S.KK .K.K SStt",
+        "K..h h.K. S..h K.K.", "K.KK S.K. K.S. Sstt",
+    ]
+    def grid(rows, width):
+        rows = [r.replace(" ", "") for r in rows]
+        assert all(len(r)==width for r in rows)
+        return "".join(rows)
+    drums = grid([grooves[i] for i in (0,1,0,3,2,2,0,7,4,4,4,5,6,6,1,7)],16)
+    tones = dict(e=(6,11), g=(6,9), a=(6,8), b=(6,7), c=(6,6), d=(6,5),
+                 E=(12,31), G=(12,26), A=(12,23), X=(12,21), B=(12,20),
+                 C=(12,19), D=(12,17))
+    notes = []
+    for n in grid(riffs,32):
+        if n not in ".-":
+            control, pitch = tones[n]
+        env = 0 if n=="." else 3 if n=="-" else 2 if n.isupper() else 1
+        notes.append((control<<8) | (pitch<<3) | env)
+    kit = {
+        ".": [], "K": [(14,4),(22,3),(29,3),(31,2),(31,1)],
+        "S": [(7,4),(9,3),(12,3),(14,2),(18,2),(22,1)],
+        "s": [(9,2),(12,2),(16,1)], "h": [(6,1),(9,1)],
+        "t": [(17,3),(20,3),(25,2),(30,1)],
+    }
+    keys=list(dict.fromkeys(notes))
+    assert len(keys)<=32 and len(notes)==512
+    index=bytes(keys.index(note) for note in notes)
+    beat=orb_routine(assembler,0xf300,"""
+    lda $8d
+    and #7
+    tay
+    lda $f330,y
+    sta $8a
+    lda $e8
+    lsr a
+    lsr a
+    lsr a
+    ora $8a
+    tax
+    lda $e8
+    and #7
+    ora $f500,x
+    tax
+    lda #8
+    sta $55
+    lda $f600,x
+    sta $57
+    lda $f200,x
+    sta $59
+    rts
+    """)
+    assert len(beat)<=48
+    hits=[pair for drum in kit.values() for pair in drum+[(0,0)]*(8-len(drum))]
     projector=orb_routine(assembler,0xF730,ORB_PROJECT)
     room=orb_routine(assembler,0xF480,LAST_ROOM)
     assert len(projector)<=0x70 and len(room)<=0x80 and len(driver)<=0x80, (len(projector),len(room))
+    bank=bytearray(2048)
+    bank[:512]=index
+    bank[0x200:0x230]=bytes(vol for pitch,vol in hits)
+    bank[0x300:0x300+len(beat)]=beat
+    bank[0x330:0x338]=bytes(range(0,256,32))
     program = bytearray(1024)
     for offset,data in (
-        (0x000,driver),(0x100,index),(0x200,divisors),
-        (0x230,controls),(0x260,durations),
-        # Four-frame lead envelope. Leave a clean gap after each attack.
-        (0x280,bytes((12,8,3,0))),
-        # AUDC, AUDF and AUDV per frame. The last two frames anticipate
-        # the downbeat with a second kick under the clipped noise hat.
-        (0x284,bytes((8,8,8,8, 8,8,8,8, 8,8,8,8, 8,8,8,8))),
-        (0x294,bytes((17,24,31,31, 2,4,5,5, 10,14,19,23, 3,5,19,28))),
-        (0x2a4,bytes((8,5,2,0, 3,1,0,0, 8,5,3,1, 3,0,5,2))),
-        (0x2b4,bytes((12,10,8,6))),
+        (0x000,driver),(0x100,bytes(list(kit).index(d)*8 for d in drums)),
+        (0x200,bytes(pitch for pitch,vol in hits)),
+        (0x230,bytes([0]*4+[5,3,1,0,4,4,3,3,3,3,2,2])),
+        (0x240,bytes((n>>3)&31 for n in keys)),
+        (0x260,bytes(n>>8 for n in keys)),
+        (0x280,bytes((n&3)*4 for n in keys)),
         (0x2e0,bytes((0,64,128,192))),
         (0x2e4,bytes((128,128,0,128,128,128,128,0,0,128,128,128,0,128,128,128))),
         # Enemy flags are interleaved with the armor and exit flags.
@@ -1817,7 +1814,8 @@ def score_bank(assembler):
         (0x3f0,bytes.fromhex("00 18 3c 7e 66 42 66 7e 66 66 7e 3c 18 00 00 00")),
     ):
         program[offset:offset+len(data)] = data
-    return program
+    bank[0x400:]=program
+    return bank
 
 
 # The two TIA player latches allow six adjacent eight-pixel copies.
@@ -2040,8 +2038,21 @@ def title_bank(assembler):
         row=191-y
         for table,value in enumerate(playfield(line[:20])+playfield(line[20:])+(color,)):
             bank[table*256+row]=value
+    # Mixed-case credit with space for the descender and a five-column m.
+    credit = dict(I=(7,2,2,2,2,2,7,0,0),m=(0,0,26,21,21,21,21,0,0),
+                  p=(0,0,6,5,5,5,6,4,4),e=(0,0,2,5,7,4,3,0,0),
+                  r=(0,0,3,2,2,2,2,0,0),i=(1,0,1,1,1,1,1,0,0),
+                  s=(0,0,3,4,2,1,6,0,0),h=(4,4,6,5,5,5,5,0,0),
+                  a=(0,0,6,1,7,5,7,0,0),b=(4,4,6,5,5,5,6,0,0),
+                  l=(1,1,1,1,1,1,1,0,0))
+    for y in range(114,132):
+        row = "0".join(format(credit[c][(y-114)//2],f"0{max(credit[c]).bit_length()}b")
+                       for c in "Imperishable").center(48,"0")
+        assert len(row)==48
+        for i in range(6):
+            bank[i*256+191-y]=int(row[i*8:i*8+8],2)
     for label, start, stretch in (
-        ('IMPERISHABLE', 116, 3), ('_NEET', 134, 3),
+        ('NEET', 134, 3),
         ('PRESS FIRE', 156, 3), ('2026', 178, 2),
     ):
         for y in range(start, start+5*stretch):
@@ -2049,9 +2060,6 @@ def title_bank(assembler):
             line = []
             for i, char in enumerate(label):
                 glyph = bits(TEXT_FONT[char][glyph_row],4)
-                # Borrow the second I's blank column for spacing after the M.
-                if label == 'IMPERISHABLE' and i == 5:
-                    glyph.pop()
                 line.extend(glyph)
                 if char in 'MN':
                     line.append(0)
@@ -2613,6 +2621,8 @@ in_range:
     sta $4a
     lda #$02
     sta $49
+    lda #5
+    sta $45
     lda #$3a
     sta $47
     lda $98
@@ -2621,6 +2631,7 @@ in_range:
     asl a
     asl a
     sta $88
+    sta $51
     lda #$f5
     sta $89
     lda $e0
@@ -2650,6 +2661,19 @@ in_range:
     ldy $e9
     cpy #3
     bcc expression
+    lda $8b
+    cmp #32
+    bcc idle_face
+    lda #$e0
+    bne expression
+idle_face:
+    lda $e8
+    and #127
+    cmp #5
+    bcs glance
+    lda #80
+    bne expression
+glance:
     lda $e8
     and #64
 expression:
@@ -2673,10 +2697,14 @@ meter:
     sta $48
     lda #0
     sta $4f
+    lda $f1a0,y
+    sta $47
     sta $42
     dex
     dey
     bpl meter
+    lda #$37
+    sta $45
     rts
 """)
     assert len(program)<0x180
@@ -2706,6 +2734,7 @@ meter:
             muzzle=len(art)-len(burst)
             tones[muzzle:muzzle+len(burst)]=bytes([0x1e,0x2e,0x0e,0x2a,0x1e,0x2e,0x28,0x1e,0x2a,0x2c,0x26])
         bank[0x300+pos:0x330+pos]=tones
+    bank[0x1a0:0x1b0]=bytes((0x3a,0x3a,0x3a,0x3a,0x38,0x3a,0x38,0x3a,0x3c,0x3c,0x3a,0x38,0x26,0x24,0x24,0x24))
     for n,rows in enumerate(((7,5,5,5,7),(2,6,2,2,7),(7,1,7,4,7),(7,1,7,1,7),
                              (5,5,7,1,1),(7,4,7,1,7),(7,4,7,5,7))):
         for y in range(16):
@@ -2714,12 +2743,17 @@ meter:
                 if not 3<=y<=12: bits=0xff if y in (0,15) else 0
                 if addr==0x500: bits=int(f'{bits:08b}'[::-1],2)
                 bank[addr+16*n+y]=bits
-    for i,face in enumerate(('00 18 3c 66 7e 7e 5a 7e 7e 4a 7e 3c 18 00 00 00',
-                             '00 18 3c 42 42 7e 5a 7e 66 5a 7e 3c 18 00 00 00',
-                             '00 18 3c 42 7e 7e 5a 7e 42 66 7e 3c 18 00 00 00',
-                             '00 18 3c 5a 66 7e 5a 7e 66 66 7e 3c 18 00 00 00',
-                             '00 18 3c 66 7e 7e 5a 7e 7e 52 7e 3c 18 00 00 00')):
-        bank[0x700+i*16:0x710+i*16]=bytes.fromhex(face)
+    # Top to bottom. The TIA scans the table backward.
+    for i,face in enumerate((
+        (60,126,126,126,54,54,118,126,102,60),
+        (60,126,126,90,66,126,102,102,66,60),
+        (60,126,126,102,90,90,118,66,126,60),
+        (60,126,126,126,90,90,118,126,102,60),
+        (60,126,126,126,108,108,118,126,102,60),
+        (60,126,126,126,66,126,118,126,102,60))):
+        rows=[0,0]+list(face[:4])+[face[4]]*2+list(face[5:8])+[face[8]]*2+[face[9]]+[0,0]
+        bank[0x700+i*16:0x710+i*16]=bytes(v>>1 for v in reversed(rows))
+    bank[0x7e0:0x7f0]=bytes(v>>1 for v in (0,0,60,102,66,126,118,126,90,90,90,126,126,60,0,0))
     for i,ink in enumerate((0x48,0x2c,0xca)):
         bank[0x760+16*i:0x770+16*i]=bytes(0x08 if y in (0,15) else ink for y in range(16))
     # Match the quantized camera cell used to generate the wall packet.
@@ -2743,6 +2777,7 @@ meter:
 ready:
     rts
 """)
+    assert len(choose)<=0x50
     bank[0x790:0x790+len(choose)]=choose
     return bank
 
@@ -3021,7 +3056,7 @@ def build():
         rom[offset:offset+48]=bytes(a&255 for a in addresses)
         records=b''.join(packets[page*48:(page+1)*48])
         rom[offset+48:offset+48+len(records)]=records
-    rom[241*2048+0x400:242*2048]=score_bank(assembler)
+    rom[241*2048:242*2048]=score_bank(assembler)
     interaction_audio=orb_routine(assembler,0xF3C0,INTERACTION_AUDIO)
     assert len(interaction_audio)<=32
     rom[241*2048+0x3c0:241*2048+0x3c0+len(interaction_audio)]=interaction_audio

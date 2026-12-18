@@ -2,8 +2,6 @@
 
 **Hangar editions**  **Stock** &middot; [DPC (1984 hardware)](https://github.com/ImperishableNEET/hangar-2600-dpc) &middot; [FX (ARM)](https://github.com/ImperishableNEET/hangar-2600-fx)
 
-**Created and directed by Imperishable_NEET.**
-
 An experimental raycaster and **Doom E1M1 demake for the stock Atari 2600**.
 
 [**Play in your browser**](https://imperishableneet.github.io/hangar-2600/) &middot; [**Watch gameplay with sound**](https://imperishableneet.github.io/hangar-2600/#video-heading) &middot; [Download the Atari 2600 ROM](Hangar-2600.3f)
@@ -28,7 +26,7 @@ Explore the blue-carpeted hangar, climb to the green armor, cross the slime, and
 
 Select **Play with sound** on the browser page, or open `Hangar-2600.3f` in Stella and press Fire. Up and Down move, Left and Right turn, and Fire shoots or uses a nearby switch. In the browser, Space acts as Fire.
 
-The HUD shows health in red, shells in gold and armor in green. Armor restores health. Defeat the two guards and advance through the passage to collect a shotgun with six shells. It has a wider hit area than the pistol. When the shells run out, the pistol returns. After defeating the last imp, use the amber lever plate to finish. The results show time, kills, armor, and whether you found the hidden cache.
+The HUD shows health in red, shells in gold and armor in green. The portrait glances around, blinks and reacts to damage, firing and pickups. Armor restores health. Defeat the two guards and advance through the passage to collect a shotgun with six shells. It has a wider hit area than the pistol. When the shells run out, the pistol returns. After defeating the last imp, use the amber lever plate to finish. The results show time, kills, armor, and whether you found the hidden cache.
 
 Fire starts a fresh run from Game Over. After finishing, press Fire to see the [route map](screenshots/route-map.png), then again to return to the title. The plant is a teaser. Only the hangar is playable. Console Reset also returns to the title.
 
@@ -38,7 +36,7 @@ Leave the title idle for about eight seconds to watch the 45-second attract run 
 
 The **512 KiB 3F cartridge** uses bank switching with a stock 6507 and TIA. The build resolves BSP visibility and projects separate upper and lower wall edges across 32 screen strips. During play, the 6507 reads those masks from ROM. The sunken carpet, slime, and armor stairs affect the wall bases and viewing height.
 
-There are **64 headings** and 11,520 views. Pillar side faces use alternating scanlines for shading. Projected lintels frame the passages, and six depth samples trace the walkway across the slime. The TIA generates the soundtrack and sound effects. The attract run feeds recorded joystick and Fire inputs through the game code.
+There are **64 headings** and 11,520 views. Pillar side faces use alternating scanlines for shading. Projected lintels frame the passages, and six depth samples trace the walkway across the slime. The TIA plays the 34-second *Breach Current III* loop. Weapon sounds, pickups, hits and enemy cues temporarily take priority over the music. The attract run feeds recorded joystick and Fire inputs through the game code.
 
 Stella verified **262 scanlines per complete NTSC frame** on the title screen, through the walkthrough, and across all 11,520 views. The screenshots and video were captured in Stella. Physical hardware remains untested.
 
@@ -55,8 +53,15 @@ The views use 472,320 bytes of ROM, including 414,720 bytes of wall masks. Each 
 
 Install `py65` with `python -m pip install py65`, then run `python build.py`.
 
+To reproduce the gameplay capture, install Pillow and FFmpeg and set `STELLA_CORE` to the Stella libretro DLL. Run `python capture.py .` to record the attract run, `python capture.py . manual` to replay the joystick inputs or `python capture.py . stress` to exercise all 11,520 views. The scanline check uses the tested Stella core's save-state layout.
+
 ## Credits
 
-- Project creator and design direction — **Imperishable_NEET**
 - Doom and E1M1: Hangar — id Software
-- Music — a TIA arrangement of Sergei Prokofiev’s [*Toccata in D minor*, Op. 11](https://urresearch.rochester.edu/institutionalPublicationPublicView.action?institutionalItemId=19270)
+- Music &mdash; *Breach Current III*, an original two-voice TIA composition.
+
+## Browser play
+
+Select **Play with sound**, then press Space or tap Fire. Move and turn using the arrow keys, WASD or the touch pad. Pause, mute and reset are available below the game.
+
+The browser runs the same downloadable cartridge through a local WebAssembly build of [Stella](https://github.com/stella-emu/stella/tree/6c074b814c5f02e87dcd4f77f2df0c3c023a4e60). [Emulator source, GPL license and build instructions](stella-source.zip). To run locally, serve this folder with `python -m http.server 8000 --bind 127.0.0.1` and open http://127.0.0.1:8000/.
