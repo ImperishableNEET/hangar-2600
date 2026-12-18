@@ -2306,11 +2306,13 @@ def results_bank(assembler, game_over=False, secret=False):
                    '4':(10,10,14,2,2),'5':(14,8,12,2,12),
                    '7':(14,2,4,4,4),'8':(4,10,4,10,4),'9':(4,10,6,2,12)})
     bank[0x300:0x3c0]=bytes([15]*192)
-    heading = (('GAME',25,None,0x48), ('OVER',43,None,0x48)) if game_over else (
-        ('HANGAR',25,None,0x28), ('FINISHED',43,None,0x48))
+    heading = (('GAME',12,None,0x48), ('OVER',27,None,0x48)) if game_over else (
+        ('HANGAR',12,None,0x28), ('FINISHED',27,None,0x48))
+    teaser = () if game_over else (
+        ('ENTERING',119,None,0x08), ('NUCLEAR',134,None,0x28), ('PLANT',148,None,0x28))
     for label, top, value, color in (*heading,
-        ('TIME',78,0,0x08), ('KILLS',99,5,0x08), ('ARMOR',120,10,0x08),
-        ('SECRET',140,None,0x08), ('PRESS FIRE',166,None,0x86),
+        ('TIME',49,0,0x08), ('KILLS',65,5,0x08), ('ARMOR',81,10,0x08),
+        ('SECRET',97,None,0x08), *teaser, ('PRESS FIRE',172,None,0x86),
     ):
         for row in range(10):
             scan=191-top-row

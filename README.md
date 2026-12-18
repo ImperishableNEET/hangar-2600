@@ -28,7 +28,7 @@ Select **Play with sound** on the browser page, or open `Hangar-2600.3f` in Stel
 
 The HUD shows health in red, shells in gold and armor in green. The portrait glances around, blinks and reacts to damage, firing and pickups. Armor restores health. Defeat the two guards and advance through the passage to collect a shotgun with six shells. It has a wider hit area than the pistol. When the shells run out, the pistol returns. After defeating the last imp, use the amber lever plate to finish. The results show time, kills, armor, and whether you found the hidden cache.
 
-Fire starts a fresh run from Game Over. After finishing, press Fire to see the [route map](screenshots/route-map.png), then again to return to the title. The plant is a teaser. Only the hangar is playable. Console Reset also returns to the title.
+Fire starts a fresh run from Game Over. After finishing, press Fire to see the [route map](screenshots/route-map.png), then again to return to the title. “Entering Nuclear Plant” is a teaser. Only the hangar is playable. Console Reset also returns to the title.
 
 Leave the title idle for about eight seconds to watch the 45-second attract run from spawn to the exit results. Move the stick or press Fire during the demo to return to the title.
 

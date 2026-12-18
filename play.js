@@ -19,7 +19,7 @@ function pause(value){
   clear();
   $("pause").textContent=paused?"Resume":"Pause";
   last=cursor=0;
-  if(paused) audio.suspend(); else {audio.resume();canvas.focus({preventScroll:true});}
+  if(paused) audio.suspend(); else {$("film").pause();audio.resume();canvas.focus({preventScroll:true});}
 }
 function frame(now){
   if(!paused){
