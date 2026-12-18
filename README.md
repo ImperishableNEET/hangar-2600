@@ -1,5 +1,7 @@
 # Hangar 2600 FX
 
+**Hangar editions**  [Stock](https://github.com/ImperishableNEET/hangar-2600) &middot; [DPC (1984 hardware)](https://github.com/ImperishableNEET/hangar-2600-dpc) &middot; **FX (ARM)**
+
 An experimental Doom E1M1 demake for an unmodified NTSC Atari 2600. This edition uses a 32 KiB CDFJ+ cartridge with an ARM coprocessor for real-time BSP rendering.
 
 [Download the release](https://github.com/ImperishableNEET/hangar-2600-fx/releases/latest) &middot; [Stella capture with sound](Hangar-FX.mp4) &middot; [CDFJ+ ROM](Hangar-FX.cdf)
@@ -16,7 +18,7 @@ The HUD reads health, shells, face, armor and kills from left to right. Take the
 
 The HUD switches to a narrower sprite for the 10-row portrait. Watch for glances, blinks, a grin on armor pickup, recoil, pain and low-health shading.
 
-[Blue shutter](shutter.png) &middot; [Exit results](results.png) &middot; [Original stock edition](https://github.com/ImperishableNEET/hangar-2600)
+[Blue shutter](shutter.png) &middot; [Exit results](results.png)
 
 ## Architecture
 
