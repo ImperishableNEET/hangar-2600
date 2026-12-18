@@ -338,25 +338,30 @@ void tick(void) {
     draw(0, 13);
     return;
   } else {
-    text(-1, 8, "HANGAR", 0x28, 3);
-    text(-1, 27, g.mode == 3 ? "FINISHED" : "GAME OVER", 0x46, 3);
-    char count[] = "KILLS   0";
-    count[8] += g.kills;
-    count[5] = 0;
-    text(4, 48, count, 12, 2);
-    text(32, 48, count + 8, 12, 2);
-    char clock[] = "TIME   00";
-    volatile int seconds = MIN(5999, g.time);
-    while (seconds >= 600) {
-      seconds -= 600;
-      clock[7]++;
+    int won = g.mode == 3;
+    text(-1, 5, won ? "HANGAR" : "GAME", won ? 0x28 : 0x48, 1);
+    text(-1, 13, won ? "FINISHED" : "OVER", 0x48, 1);
+    // Use repeated subtraction to avoid pulling division helpers into the cart.
+    volatile int ticks = MIN(59999, g.time);
+    char clock[] = "000";
+    while (ticks >= 6000) { ticks -= 6000; clock[0]++; }
+    while (ticks >= 600) { ticks -= 600; clock[1]++; }
+    while (ticks >= 60) { ticks -= 60; clock[2]++; }
+    text(2, 25, "TIME", 8, 1);
+    text(28 + (clock[0] == '0' ? 4 : 0), 25, clock + (clock[0] == '0'), 8, 1);
+    char digit[] = "0";
+    text(2, 34, "KILLS", 8, 1);
+    digit[0] = '0' + g.kills;
+    text(36, 34, digit, 8, 1);
+    text(2, 43, "ARMOR", 8, 1);
+    digit[0] = '0' + g.armor;
+    text(36, 43, digit, 8, 1);
+    if (won) {
+      text(-1, 55, "ENTERING", 8, 1);
+      text(-1, 63, "NUCLEAR", 0x28, 1);
+      text(-1, 70, "PLANT", 0x28, 1);
     }
-    while (seconds >= 60) {
-      seconds -= 60;
-      clock[8]++;
-    }
-    text(4, 61, clock, 12, 2);
-    if (!(g.resultTicks++ & 32)) text(-1, 74, "PRESS FIRE", 0x2c, 2);
+    if (!(g.resultTicks++ & 32)) text(-1, 84, "PRESS FIRE", 0x86, 1);
     if (fire && !g.pressed)
       start(0);
     g.pressed = fire;

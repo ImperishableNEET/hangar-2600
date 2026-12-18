@@ -8,7 +8,7 @@ An experimental Doom E1M1 demake for an unmodified NTSC Atari 2600. This edition
 
 Open the ROM in a recent Stella with CDFJ+ support. Press Fire to play, or wait about three seconds for the attract run. Move forward and backward with Up and Down, rotate with Left and Right, and tap Fire to shoot, open the blue shutter or activate the exit. Reset returns to the title.
 
-The HUD reads health, shells, face, armor and kills from left to right. Take the green armor up the stairs, clear the two guards in sequence for six shells, cross the tan path, and defeat the last enemy before using the switch. FX uses a simplified encounter system with one visible actor at a time. The results card ends this prototype.
+The HUD reads health, shells, face, armor and kills from left to right. Take the green armor up the stairs, clear the two guards in sequence for six shells, cross the tan path, and defeat the last enemy before using the switch. FX uses a simplified encounter system with one visible actor at a time. Walls hide enemies when their center falls behind the projected wall. Face the plate on the south wall and press Fire within reach to exit. The results show elapsed seconds (up to 999), kills and armor. “Entering Nuclear Plant” teases the next level. Only the hangar is playable.
 
 | Title | Hangar |
 |---|---|
@@ -30,9 +30,9 @@ The 6507 reads the controls, calls the ARM twice per frame and drives the TIA fr
 
 ## Build and test
 
-The build imports the included shared/build.py for the map, attract controls and assembler utilities. Install py65, set LLVM_BIN to the Windows LLVM bin directory containing clang, ld.lld and llvm-objcopy, and run python make.py here.
+The build imports the included shared/build.py for the map, attract controls and assembler utilities. Install py65, set LLVM_BIN to the Windows LLVM bin directory containing clang, ld.lld and llvm-objcopy, and run python make.py here. The reference build uses Android NDK Clang 12.0.8 (7714059) with the ARM backend.
 
-The capture script uses Pillow, FFmpeg and the Stella 8.0_pre libretro core. Set STELLA_CORE to the DLL path. Run python capture.py . manual for a joystick-input replay or python capture.py . to record attract mode. The timing probe uses this core's serialization layout.
+The capture script uses Pillow, FFmpeg and the Stella 8.0_pre libretro core. Set STELLA_CORE to the DLL path. Run python capture.py . manual for a joystick-input replay or python capture.py . to record attract mode. Run `python capture.py . manual --exit-check` to verify that firing away from the plate leaves the game running and turning back allows the exit. The timing probe uses this core's serialization layout.
 
 Both runs recorded 3,159 complete frames at 262 scanlines each and reached the exit with four kills and two health. Stella's default ARM timing omits processor execution cost. Physical cartridge timing and compatibility still need verification.
 

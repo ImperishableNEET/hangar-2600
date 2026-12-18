@@ -72,6 +72,13 @@ static void damage(void) {
     g.hit = 24;
   }
 }
+// Walls store reciprocal depth in sixteenths of a world unit.
+// Both the sprite and its hit test use the same projected center column.
+static int visible(int center, int depth) {
+  if ((unsigned)center >= 160 || depth <= 0) return 0;
+  return view.depth[center >> 2] * depth <= 65536;
+}
+
 static void play(int trigger, int moving) {
   if (g.shot)
     g.shot--;
@@ -110,7 +117,7 @@ static void play(int trigger, int moving) {
     int side = (dy * view.c - dx * view.s) >> 8;
     int center = 80 + ((side * 108 * (int)recip[MAX(16, depth * 16)]) >> 16);
     int active =
-        g.gate && g.kills == id && depth > 4 && center >= 0 && center < 160;
+        g.gate && g.kills == id && depth > 4 && visible(center, depth);
     if (g.x < 90 && g.angle < 9 && g.y > 73) {
       for (int j = 8; j < 33; j += 4) {
         dot(j, 37);
@@ -139,10 +146,17 @@ static void play(int trigger, int moving) {
       }
     }
     if (room == 3 && g.kills == 4) {
-      sprite(80, 34, plate, 10, 0x2e, 2);
-      if (trigger && g.y >= 136) {
-        g.mode = 3;
-        g.pressed = 1;
+      // Bolt the plate to the south wall. Project from the actual player pose.
+      int sx = 243 - g.x, sy = 152 - g.y;
+      int z = (sx * view.c + sy * view.s) >> 8;
+      int offset = (sy * view.c - sx * view.s) >> 8;
+      int px = 80 + ((offset * 108 * (int)recip[MAX(16, z * 16)]) >> 16);
+      if (visible(px, z)) {
+        sprite(px, 34, plate, 10, 0x2e, z > 18 ? 1 : 2);
+        if (trigger && sx*sx + sy*sy <= 18*18 && px >= 50 && px <= 110) {
+          g.mode = 3;
+          g.pressed = 1;
+        }
       }
     } else if (trigger && !g.shot) {
       int spread = g.ammo ? 49 : 30;

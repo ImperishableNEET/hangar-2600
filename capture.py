@@ -173,6 +173,13 @@ if manual:
     from build import attract_inputs
 
     moves = attract_inputs()
+    if "--exit-check" in sys.argv:
+        # At the plate, face away, fire, then turn back and use it.
+        moves[2745:2747] = bytes([255, 255])
+        moves[2748:2812] = bytes([127]) * 64
+        moves[2816:2818] = bytes([254, 254])
+        moves[2824:2888] = bytes([191]) * 64
+        moves[2892:2894] = bytes([254, 254])
 counts = Counter()
 buf = c.create_string_buffer(core.retro_serialize_size())
 for frame in range(3160):
@@ -191,6 +198,8 @@ for frame in range(3160):
     assert core.retro_serialize(buf, len(buf))
     if frame:
         counts[struct.unpack_from("<I", buf, 279)[0]] += 1
+    if manual and "--exit-check" in sys.argv and frame == 2880:
+        assert list(ram[16:20]) == [239, 142, 176, 4] and ram[21] == 1
     if frame == 3000:
         print("Final position, heading, kills, health, mode, gate", list(ram[16:23]))
         assert ram[19] == 4 and ram[20] > 0 and ram[21] == 3
@@ -201,6 +210,8 @@ for frame in range(3160):
         if last
         else Image.new("RGB", (640, 480))
     )
+    if frame == 3032:
+        screen.save(p / "results.png")
     enc.stdin.write(screen.tobytes())
 print("Complete frames", counts)
 assert counts == {262: 3159}
