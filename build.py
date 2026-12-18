@@ -51,7 +51,7 @@ reset_wait:
     cpy #2
     beq start_game
 enter_title:
-    lda #15
+    lda #242
     sta $3f
     jsr $f6c0
 start_game:
@@ -71,9 +71,6 @@ start_game:
     sta $97
     jsr camera
     jsr enemy
-    lda $f3
-    bne frame
-    sta $42
 frame:
     lda #2
     sta $41
@@ -209,86 +206,9 @@ set_gun_floor:
     sta $49
     jsr $f440
     jsr $f708
-    ldy #39
-gun:
-    lda weapon_tones,y
-    sta $47
-    tya
-    sec
-    sbc $88
-    bcs weapon_index
-    lda #0
-weapon_index:
-    tax
-    lda $ec
-    beq idle_weapon
-    lda fire_art,x
-    jmp gun_sprite
-idle_weapon:
-    lda gun_art,x
-gun_sprite:
-    sta $5c
-    sta $42
-    dey
-    bpl gun
-    lda #0
-    sta $5c
-    sta $4a
-    lda #$02
-    sta $49
-    ldx $e9
-    lda health_bars,x
-    sta $8a
-    lda #7
+    lda #249
     sta $3f
-    lda $e0
-    and #2
-    beq armor_gauge_ready
-    lda #$db
-armor_gauge_ready:
-    sta $88
-    lda #$3a
-    sta $47
-    lda #$20
-    ldy $e9
-    cpy #3
-    bcc exhausted_face
-    ldy $ea
-    bne pained_face
-    ldy $e8
-    cpy #248
-    bcc healthy_face
-    lda #$d0
-    bne healthy_face
-pained_face:
-    lda #$a0
-    bne healthy_face
-exhausted_face:
-    lda #$f0
-healthy_face:
-    sta $f0
-    lda #$f7
-    sta $f1
-    ldy #15
-hud:
-    lda hud_steel,y
-    sta $48
-    lda $8a
-    and hud_window,y
-    sta $4e
-    lda hud_frame,y
-    sta $4d
-    sta $4f
-    lda ($f0),y
-    sta $5c
-    lda $88
-    and hud_window,y
-    sta $4e
-    lda armor_ink,y
-    sta $48
-    sta $42
-    dey
-    bpl hud
+    jsr $f000
     lda $f5
     sta $3f
     lda #0
@@ -305,6 +225,32 @@ hud:
     inc $f8
     inc $8d
 score_clock_ready:
+    lda $e0
+    and #65
+    cmp #1
+    bne no_drop
+    lda $80
+    cmp #156
+    bcc no_drop
+    lda $e0
+    ora #64
+    sta $e0
+    lda #6
+    sta $98
+    lda #$28
+    sta $8b
+no_drop:
+    lda $f7
+    and #$c0
+    cmp #$40
+    bne no_wave
+    lda $e8
+    and #8
+    lsr a
+    lsr a
+    ora #$40
+    sta $f7
+no_wave:
     jsr $f749
     lda $ea
     beq shot_audio
@@ -313,9 +259,12 @@ shot_audio:
     lda $ec
     beq quiet
     dec $ec
-    lda #5
-    sta $59
-    bne enemy_turn
+    lda #249
+    sta $3f
+    jsr $f180
+    ldx $f5
+    stx $3f
+    jmp enemy_turn
 quiet:
     sta $59
 enemy_turn:
@@ -362,7 +311,7 @@ check_demo:
     sta $f1
     lda #0
     sta $f0
-    lda #31
+    lda #244
     sta $3f
     ldy $e8
     lda ($f0),y
@@ -475,7 +424,7 @@ flip_exit:
     sta $e0
     bne update
 shot:
-    lda #31
+    lda #244
     sta $3f
     jsr $f500
     lda $f5
@@ -490,7 +439,7 @@ wait:
     lda $95
     lsr a
     bcs wait_timer
-    lda #7
+    lda #241
     sta $3f
     jsr $f400
     lda $f5
@@ -507,20 +456,23 @@ show_results:
     lda $e0
     and #32
     tax
-    lda #23
+    lda #243
     ldy $e9
     bne results_status_ready
-    lda #39
+    lda #245
 results_status_ready:
     cpx #0
     beq results_switch_bank
     clc
-    adc #24
+    adc #3
 results_switch_bank:
     sta $3f
     jsr $f6c0
     ldx $e9
     beq retry_game_jump
+    lda #250
+    sta $3f
+    jsr $f6c0
     jmp soft_reset
 retry_game_jump:
     jmp retry_game
@@ -615,30 +567,28 @@ redraw:
     sta $92
     lda $82
     sta $94
-    asl a
-    adc $94
-    adc #64
-    tax
-    lda $84
+    tay
+    ldx $f400,y
+    and #3
+    tay
+    lda cell_offset,y
+    clc
+    adc $84
 bank_cell:
-    cmp #60
-    bcc load_cell
-    sbc #60
+    cmp #48
+    bcc select_view
+    sbc #48
     inx
     bne bank_cell
-load_cell:
-    cpx #255
-    bne select_view
-    ldx #62
 select_view:
     stx $3f
     stx $8e
     tax
     lda $f000,x
     sta $86
-    lda $f060,x
+    lda high_view,x
     sta $87
-    ldy #24
+    ldy #36
     lda ($86),y
     sta $e1
     iny
@@ -785,7 +735,12 @@ guard_size:
     txa
     and $e0
     beq live_pose
-    lda #$70
+    lda #$78
+    ldy $ec
+    cpy #4
+    bcc fallen
+    lda #40
+fallen:
     sta $9e
     lda #$ff
     sta $9f
@@ -793,11 +748,17 @@ guard_size:
     lda #$36
     cpy #4
     bcc corpse_ink
-    lda #$3e
+    lda #$4e
 corpse_ink:
     sta $e5
     jmp show_object
 live_pose:
+    lda $e8
+    and #8
+    beq stride_ready
+    lda #128
+    sta $9e
+stride_ready:
     cpx #1
     beq enemy_pose_ready
     lda $93
@@ -812,6 +773,9 @@ attack_pose:
     bne set_enemy_pose
 enemy_pose_ready:
     lda #$f2
+    bit $9e
+    bpl set_enemy_pose
+    lda #$f3
 set_enemy_pose:
     sta $9f
     lda $ea
@@ -873,7 +837,14 @@ panel_sprite:
     sta $9f
     lda #$80
     sta $9e
-    lda #$aa
+    lda $e8
+    and #16
+    beq panel_blue
+    lda #$ca
+    bne panel_lamp
+panel_blue:
+    lda #$8a
+panel_lamp:
     sta $e5
     lda #6
     ldx $89
@@ -923,42 +894,19 @@ finish_view:
     ldx #0
 load_wall_row:
     lda ($86),y
-    pha
-    and #15
-    tay
-    lda wall_forward,y
     sta $a0,x
-    pla
-    lsr a
-    lsr a
-    lsr a
-    lsr a
-    tay
-    lda wall_reverse,y
-    sta $b0,x
-    txa
-    asl a
-    tay
     iny
     lda ($86),y
-    pha
-    and #15
-    tay
-    lda wall_forward,y
+    sta $b0,x
+    iny
+    lda ($86),y
     sta $c0,x
-    pla
-    lsr a
-    lsr a
-    lsr a
-    lsr a
-    tay
-    lda wall_reverse,y
+    iny
+    lda ($86),y
     sta $d0,x
+    iny
     inx
-    txa
-    asl a
-    tay
-    cpx #12
+    cpx #9
     bne load_wall_row
     ldx #3
 copy_floor:
@@ -972,7 +920,7 @@ copy_floor:
     sta $dc,x
     dex
     bpl copy_floor
-    ldy #28
+    ldy #40
     lda ($86),y
     sta $85
     ldx $f5
@@ -1169,12 +1117,12 @@ def project_leaf(leaf, pose, heading):
         yield from visit(back)
     ordered = tuple(wall for wall in visit(0) if wall[2] != 1)
     hits = []
-    for strip in range(16):
+    for strip in range(32):
         for wall in ordered:
-            edges = project(wall,pose,heading,strip)
+            edges = project(wall,pose,heading,strip*.5-.25)
             if edges:
                 a,b,material = wall
-                dark_side = material == 2 and abs(b[1]-a[1]) < abs(b[0]-a[0])
+                dark_side = material != 3 and abs(b[1]-a[1]) < abs(b[0]-a[0])
                 hits.append((*edges,dark_side))
                 break
         else:
@@ -1205,12 +1153,13 @@ def wall_rows(leaves, pose, heading):
               for strip in zip(*candidates)]
     # Keep full silhouettes on the main scanlines. On alternating upper
     # scanlines, omit the side faces to dither them against the background.
-    bands = [(edge,row,False) for edge in (0,1) for row in range(4)]
-    bands += [(0,row,True) for row in range(4)]
-    aperture = [window_distance(pose,heading,column) for column in range(16)]
+    # Three upper steps with two shadow masks, four independent lower steps.
+    bands = [(0,0,False),(0,2,False),(0,3,False),(0,3,True),
+             (1,0,False),(1,1,False),(1,2,False),(1,3,False),(0,2,True)]
+    aperture = [window_distance(pose,heading,c*.5-.25) for c in range(32)]
     def occupied(column, edge, row, shade):
         bounds_here = bounds[column]
-        if bounds_here[edge] > row and not (shade and bounds_here[2]):
+        if bounds_here[edge] > row and not (shade and (bounds_here[2] or bounds_here[0]<=2)):
             return True
         distance = aperture[column]
         if distance is None or distance < .05:
@@ -1219,8 +1168,9 @@ def wall_rows(leaves, pose, heading):
         frame_start = max(2,extent((7 if edge else 9)/distance))
         return row >= min(3,frame_start)
 
-    return bytes(sum(occupied(start+bit,edge,row,shade) << bit for bit in range(8))
-                 for edge,row,shade in bands for start in (0,8))
+    # Pack in reflected PF1/PF2 playback order.
+    return bytes(sum(occupied(start+bit,edge,row,shade) << (7-bit if start in (0,16) else bit)
+                     for bit in range(8)) for edge,row,shade in bands for start in range(0,32,8))
 
 
 def guard_position(pose, heading, walls):
@@ -2026,7 +1976,7 @@ def title_bank(assembler):
     return bank
 
 
-# Bank 23 uses the empty eighth view bank for heading two.
+# Results and the route map use a common 192-line display kernel.
 RESULTS = """
     lda #0
     sta $59
@@ -2198,7 +2148,7 @@ result_delay:
 result_done:
     ldx $e9
     bne result_return
-    lda #25
+    lda #26
     sta $0296
 result_return:
     rts
@@ -2336,6 +2286,26 @@ SHOT_AND_SECRET = """
     sta $8b
     rts
 fire_shot:
+    lda $98
+    beq pistol
+    dec $98
+    lda #8
+    sta $55
+    lda #13
+    sta $57
+    lda #15
+    sta $59
+    lda #19
+    sta $ec
+    lda $eb
+    beq shot_done
+    lda $e6
+    cmp #7
+    bcc shot_done
+    cmp #12
+    bcs shot_done
+    bcc register_hit
+pistol:
     lda #8
     sta $55
     lda #4
@@ -2351,6 +2321,7 @@ fire_shot:
     bcc shot_done
     cmp #11
     bcs shot_done
+register_hit:
     lda $eb
     sta $9d
     ora $e0
@@ -2367,7 +2338,7 @@ def attract_inputs():
         (46,70,0x80), (89,113,0x40), (128,141,0x10), (162,194,0x40),
         (213,237,0x10), (257,277,0x20), (304,336,0x80), (358,389,0x10),
         (405,413,0x80), (431,440,0x10), (461,463,1), (505,507,1),
-        (538,556,0x10), (612,628,0x40), (645,661,0x10), (676,692,0x80),
+        (538,556,0x10), (612,628,0x40), (627,629,1), (645,661,0x10), (676,692,0x80),
         (712,723,0x10), (752,776,0x80), (803,812,0x10), (842,850,0x40),
         (1002,1004,1), (1033,1040,0x10), (1080,1082,1),
     ):
@@ -2479,6 +2450,217 @@ def near_floor_mask(pose, heading):
     return mask
 
 
+def dashboard(assembler):
+    """Bank 249 owns the weapon, meters and shot envelope. $98 counts shells."""
+    bank=bytearray(2048)
+    program=orb_routine(assembler,0xf000,"""
+    lda #$f2
+    sta $f1
+    lda #0
+    ldx $ec
+    cpx #6
+    bcs shotgun
+    ldy $98
+    bne shotgun
+    cpx #0
+    beq selected
+    lda #48
+    bne selected
+shotgun:
+    lda #96
+    cpx #15
+    bcs blast
+    cpx #6
+    bcc selected
+    lda #192
+    bne selected
+blast:
+    lda #144
+selected:
+    sta $f0
+    ldy #37
+weapon:
+    tya
+    sec
+    sbc $88
+    bcs in_range
+    lda #0
+in_range:
+    clc
+    adc $f0
+    tax
+    lda $f300,x
+    sta $47
+    lda $f200,x
+    sta $5c
+    sta $42
+    dey
+    bpl weapon
+    lda #0
+    sta $5c
+    sta $4a
+    lda #$02
+    sta $49
+    lda #$3a
+    sta $47
+    lda $98
+    asl a
+    asl a
+    asl a
+    asl a
+    sta $88
+    lda #$f5
+    sta $89
+    lda $e0
+    and #2
+    asl a
+    asl a
+    asl a
+    sta $9a
+    lda #$f6
+    sta $9b
+    lda $e9
+    asl a
+    asl a
+    asl a
+    asl a
+    ora #15
+    tax
+    lda #$f7
+    sta $f1
+    lda #16
+    ldy $ea
+    bne expression
+    lda #32
+    ldy $ec
+    bne expression
+    lda #48
+    ldy $e9
+    cpy #3
+    bcc expression
+    lda $e8
+    and #64
+expression:
+    sta $f0
+    ldy #15
+    sta $42
+meter:
+    lda $f760,y
+    sta $48
+    lda $f400,x
+    sta $4e
+    lda ($88),y
+    sta $4f
+    lda $f770,y
+    sta $48
+    lda ($f0),y
+    sta $5c
+    lda ($9a),y
+    sta $4e
+    lda $f780,y
+    sta $48
+    lda #0
+    sta $4f
+    sta $42
+    dex
+    dey
+    bpl meter
+    rts
+""")
+    assert len(program)<0x180
+    bank[:len(program)]=program
+    audio=orb_routine(assembler,0xf180,"""
+    ldx $ec
+    lda $f1c0,x
+    sta $57
+    lda $f1e0,x
+    sta $59
+    rts
+""")
+    bank[0x180:0x180+len(audio)]=audio
+    bank[0x1c0:0x1d3]=bytes((4,6,8,6,4,4,5,7,22,26,31,27,24,21,18,16,13,10,8))
+    bank[0x1e0:0x1f3]=bytes((1,3,4,6,8,2,5,8,2,1,2,3,4,6,8,10,11,13,15))
+    barrel=bytes.fromhex('7e ff ff 7e 7e 7e 7e 7e 7e 7e 3c 3c 3c 3c 3c 3c 3c 24 24 24 24 24 3c 18')
+    burst=bytes.fromhex('3c 7e ff ff 7e 7e db 3c 18 5a 18 00')
+    for i,art in enumerate((bytes([126]*16)+WEAPON,bytes([126]*16)+FLASH,
+                            barrel,barrel+burst,barrel[:5]+barrel[10:])):
+        pos=48*i
+        bank[0x200+pos:0x200+pos+len(art)]=art
+        tones=bytes([0x36]*16)+WEAPON_TONES if i<2 else bytes([0x36]*5+[0x24,0x26]*3+[0x04,0x08]*6+[0x0c]+[0x2e,0x1c]*12)
+        bank[0x300+pos:0x330+pos]=tones
+    for n,rows in enumerate(((7,5,5,5,7),(2,6,2,2,7),(7,1,7,4,7),(7,1,7,1,7),
+                             (5,5,7,1,1),(7,4,7,1,7),(7,4,7,5,7))):
+        for y in range(16):
+            digit=rows[(12-y)//2] if 3<=y<=12 else 0
+            for addr,bits in ((0x400,digit<<4),(0x500,digit<<4),(0x600,digit<<1)):
+                if not 3<=y<=12: bits=0xff if y in (0,15) else 0
+                if addr==0x500: bits=int(f'{bits:08b}'[::-1],2)
+                bank[addr+16*n+y]=bits
+    for i,face in enumerate(('00 18 3c 66 7e 7e 5a 7e 7e 4a 7e 3c 18 00 00 00',
+                             '00 18 3c 42 42 7e 5a 7e 66 5a 7e 3c 18 00 00 00',
+                             '00 18 3c 42 7e 7e 5a 7e 42 66 7e 3c 18 00 00 00',
+                             '00 18 3c 5a 66 7e 5a 7e 66 66 7e 3c 18 00 00 00',
+                             '00 18 3c 66 7e 7e 5a 7e 7e 52 7e 3c 18 00 00 00')):
+        bank[0x700+i*16:0x710+i*16]=bytes.fromhex(face)
+    for i,ink in enumerate((0x48,0x2c,0xca)):
+        bank[0x760+16*i:0x770+16*i]=bytes(0x08 if y in (0,15) else ink for y in range(16))
+    return bank
+
+
+def route_map(assembler):
+    bank=results_bank(assembler)
+    for y in range(192):
+        for page in range(7):
+            bank[page*256+y]=15 if page==3 else 0
+    # Original 40-pixel landscape. Keep the low nibble of right PF0
+    # at 15 so the results kernel always selects the blank digit.
+    font=dict(TEXT_FONT, X=(10,10,4,10,10))
+    def line(y, bits, ink):
+        row=191-y
+        for base,half in ((0,bits[:20]),(0x300,bits[20:])):
+            bank[base+row] |= sum(v<<(i+4) for i,v in enumerate(half[:4]))
+            bank[base+256+row]=sum(v<<(7-i) for i,v in enumerate(half[4:12]))
+            bank[base+512+row]=sum(v<<i for i,v in enumerate(half[12:]))
+        bank[0x600+row]=ink
+    for label,top,color in (("NEXT",12,0x2e),("PLANT",31,0x48),("PRESS FIRE",168,0x86)):
+        for k in range(10):
+            pixels=[(font[c][k//2]>>i)&1 for c in label for i in (3,2,1,0)]
+            if label=="NEXT": pixels.insert(4,0)
+            if label=="PLANT": pixels.insert(16,0)
+            if label=="PRESS FIRE": pixels[20:24]=[0]
+            line(top+k,([0]*((41-len(pixels))//2)+pixels+[0]*40)[:40],color)
+    for y in range(50,156):
+        bits=[0]*40
+        ink=0x44
+        if y<69:
+            span=(68-y)//4
+            bits[30-span:31+span]=[1]*(2*span+1)
+            ink=0x86
+        elif y<100:
+            ink=0x0a
+            for x,top,w in ((24,82,13),(26,72,2),(32,72,2),(29,78,3)):
+                if y>=top:
+                    bits[x:x+w]=[1]*w
+            if 88<=y<95:
+                bits[26:35]=[1,0,0]*3
+                ink=0x2a
+        elif y<128:
+            if (y-100)%8<5:
+                x=27-(y-100)*16//28
+                bits[x:x+2]=[1,1]
+            ink=0x2e
+        else:
+            ink=0x68
+            width=min(7,3+(y-128)//3)
+            bits[10-width:11+width]=[1]*(width*2+1)
+            if y>=140:
+                bits[7:14]=[0]*7
+            if y>=152:
+                bits=[1]*40
+        line(y,bits,ink)
+    return bank
+
+
 def build():
     walls = list(room_walls())
     walls.extend((((13.75,3.73),(14.48,3.73),4),((13.75,4.34),(13.75,3.73),4)))
@@ -2508,20 +2690,17 @@ def build():
         'door_trim': (0xF6F0,bytes((224,208,160,80,160,208,224))),
         'ground': (0xF100, bytes((0xF2 if y<22 else 0x0e if y<25 else 0x04 if y<50 else 0x02) if y<64 else
                                  (0x02 if y<96 else 0x00) for y in range(128))),
-        'gun_art': (0xF380, bytes([0x7e]*16)+WEAPON),
-        'fire_art': (0xF3B0, bytes([0x7e]*16)+FLASH),
-        'texture': (0xF080, bytes(((0xF4 if y%16 in (0,1) else 0xF2 if y>=24 else 0xF6) if y<64 else
+        'texture': (0xF080, bytes(((0xF4 if y%16 in (0,1) else 0xF2 if y>=24 else 0x06) if y<64 else
                                   (0xF2 if y<80 else 0xF6 if y in (80,81) else 0xF4 if y<96 else 0xF8 if y in (96,97,112,113) else 0xF4 if y<112 else 0xF6))
                                   if y%12!=11 else 0x02 for y in range(128))),
         'hud_frame': (0xF700,b''),
         'hud_window': (0xF710,b''),
         'face': (0xF720,b''),
-        'health_bars': (0xF3F8, bytes((0,128,160,168,170,171))),
         'kill_bars': (0xF6B8,b''),
         'armor_ink': (0xF7C0,b''),
         'hud_steel': (0xF7E0,b''),
-        'wall_forward': (0, bytes(sum(192 >> (2*i) for i in range(4) if n & (1 << i)) for n in range(16))),
-        'wall_reverse': (0, bytes(sum(3 << (2*i) for i in range(4) if n & (1 << i)) for n in range(16))),
+        'high_view': (0,bytes((0xf030+i*41)>>8 for i in range(48))),
+        'cell_offset': (0,bytes((0,36,24,12))),
         'group_rows': (0xF746,bytes((2,1,1))),
         'pillar_left': (0xF5CA, bytes(round(p[0]*16) for p in PILLARS)),
         'pillar_right': (0xF5F0, bytes(round(p[2]*16) for p in PILLARS)),
@@ -2531,19 +2710,18 @@ def build():
         # Alternate the wall-only raster with the lower rows that combine
         # the same wall silhouette and the floor pattern. Set wall pixels
         # always win over the blue/green background in both rasters.
-        'wall_scan_rows': (0xF620,bytes(8+wall_band(y-64) if y>=64 else 4+wall_band(63-y) for y in range(128))),
-        'rows': (0xF000, bytes(wall_band(y-64) if y>=64 else 12+wall_band(63-y) for y in range(128))),
-        'weapon_tones': (0xF680, bytes([0x36]*16)+WEAPON_TONES),
+        'wall_scan_rows': (0xF620,bytes((3 if y>=96 else 0 if y<80 else 8) if y>=64 else 4+wall_band(63-y) for y in range(128))),
+        'rows': (0xF000, bytes((0 if y<80 else 1 if y<96 else 2) if y>=64 else 12+wall_band(63-y) for y in range(128))),
         # Cosine uses the same sine table, starting sixteen headings later.
         'vx': (0xF6B0,b''),
         'vy': (0xF6A0,bytes(round(2*sin(h*pi/32))&255 for h in range(80))),
         'target_art': (0xF200,bytes(ENEMY[y-59] if 59<=y<59+len(ENEMY) else 0 for y in range(128))),
-        'row_count': (0xF3E0,bytes(counts)),
+        'row_count': (0xF470,bytes(counts)),
         'first_index_lo': (0xF72E,bytes(index_lo)),
         'pf1': (0xF608,bytes((240 if n&1 else 0)|(15 if n&2 else 0) for n in range(16))),
         'pf2': (0xF6F8,bytes((15 if n&4 else 0)|(240 if n&8 else 0) for n in range(16))),
     }
-    switched = {'door_trim','pf1','pf2','vx','vy','wall_scan_rows','rows','texture','ground','gun_art','fire_art','target_art','row_count','health_bars','group_rows','first_index_lo','hud_frame','hud_window','face','kill_bars','armor_ink','hud_steel'}
+    switched = {'door_trim','pf1','pf2','vx','vy','wall_scan_rows','rows','texture','ground','target_art','row_count','group_rows','first_index_lo','hud_frame','hud_window','face','kill_bars','armor_ink','hud_steel'}
     def assemble(labels):
         for resolving in (False,True):
             address = 0xF800
@@ -2589,12 +2767,13 @@ def build():
     fixed=bytearray(fixed.ljust(2042,b'\0'))
     for address, art in (
         (0x728, bytes.fromhex('18 38 20 24 3c 3c 3c 7e ff db db ff ff 7e 3c 7e 5a 7e 24 66')),
-        (0x770, bytes.fromhex('7e ff db ff 7e')),
+        (0x778, bytes.fromhex('7e ff db ff 7e')),
     ):
         fixed[address+59:address+59+len(art)] = art
     fixed=bytes(fixed)+bytes.fromhex('00 f8 00 f8 00 f8')
     shared=bytearray(2048)
     floor_extension=orb_routine(assembler,0xF440,FLOOR_EXTENSION)
+    assert len(floor_extension)<=48
     shared[0x440:0x440+len(floor_extension)]=floor_extension
     near_rows=orb_routine(assembler,0xF4A0,NEAR_FLOOR_ROWS)
     shared[0x4a0:0x4a0+len(near_rows)]=near_rows
@@ -2626,6 +2805,7 @@ def build():
     shared[0x180:0x200]=bytes((0x86 if y%4==0 else 0x84) if y<64 else dry[y] for y in range(128))
     # Switch plate with a diagonal lever and a square handle. The exit
     # draws one wide amber plate while the computer banks repeat it in blue.
+    shared[0x3bb:0x3cf]=bytes.fromhex('18 38 18 5a 7e 3c 7e db ff 7e 7e 3c 7e 5a 7e 24 24 66 66 00')
     shared[0x280:0x300]=sprite('ff 81 81 89 99 b1 a1 b9 b9 81 81 81 ff 00 00 00 18 18 18',61)
     projector=orb_routine(assembler,0xF6A0,ORB_PROJECT)
     projectile=orb_routine(assembler,0xF780,ORB_TICK)
@@ -2633,9 +2813,11 @@ def build():
     shared[0x780:0x780+len(projectile)]=projectile
     shared[0x300:0x380]=sprite('3c 3c 3c 7e 7e 66 7e ff ff e7 c3 00',44)
     rom=bytearray(256*2048)
+    shared[0x400:0x440]=bytes(1+h*180//48 for h in range(64))
     rom[:2048]=shared
+    packets=[]
     for heading in range(64):
-        packets=[]
+
         for pose in poses:
             packet=wall_rows(leaves,pose,heading)
             slime_view=pose[0]>=10.4
@@ -2648,21 +2830,21 @@ def build():
                        for column in (6,7,8,9))
             packet+=bytes((guard_position(pose,heading,walls),middle if slime_view else window))
             packet+=bytes((near_floor_mask(pose,heading),))
-            assert len(packet)==29
+            assert len(packet)==41
             packets.append(packet)
-        assert len(packets)<=180
-        for page in range(3):
-            bank=64+3*heading+page
-            offset=(62 if bank==255 else bank)*2048
-            addresses=[0xf0c0+i*29 for i in range(60)]
-            rom[offset:offset+60]=bytes(address&255 for address in addresses)
-            rom[offset+0x60:offset+0x60+60]=bytes(address>>8 for address in addresses)
-            records=b''.join(packets[page*60:(page+1)*60])
-            rom[offset+0xc0:offset+0xc0+len(records)]=records
-    rom[7*2048+0x400:8*2048]=score_bank(assembler)
+    assert len(packets)==240*48
+    # One bank fits 48 low pointers and 48 records of 41 bytes.
+    # All banks share the same high pointer table in the fixed bank.
+    for page in range(240):
+        offset=(page+1)*2048
+        addresses=[0xf030+i*41 for i in range(48)]
+        rom[offset:offset+48]=bytes(a&255 for a in addresses)
+        records=b''.join(packets[page*48:(page+1)*48])
+        rom[offset+48:offset+48+len(records)]=records
+    rom[241*2048+0x400:242*2048]=score_bank(assembler)
     interaction_audio=orb_routine(assembler,0xF3C0,INTERACTION_AUDIO)
     assert len(interaction_audio)<=32
-    rom[7*2048+0x3c0:7*2048+0x3c0+len(interaction_audio)]=interaction_audio
+    rom[241*2048+0x3c0:241*2048+0x3c0+len(interaction_audio)]=interaction_audio
     warning=orb_routine(assembler,0xF3E0,"""
     lda $eb
     beq no_warning
@@ -2685,15 +2867,18 @@ no_warning:
     rts
     """)
     assert len(warning)<=32
-    rom[7*2048+0x3e0:7*2048+0x3e0+len(warning)]=warning
-    rom[15*2048:16*2048]=title_bank(assembler)
-    rom[23*2048:24*2048]=results_bank(assembler)
-    rom[31*2048:31*2048+1280]=attract_inputs()
+    rom[241*2048+0x3e0:241*2048+0x3e0+len(warning)]=warning
+    rom[242*2048:243*2048]=title_bank(assembler)
+    rom[243*2048:244*2048]=results_bank(assembler)
+    rom[244*2048:244*2048+1280]=attract_inputs()
     shot_code=orb_routine(assembler,0xF500,SHOT_AND_SECRET)
-    rom[31*2048+0x500:31*2048+0x500+len(shot_code)]=shot_code
-    rom[39*2048:40*2048]=results_bank(assembler, game_over=True)
-    rom[47*2048:48*2048]=results_bank(assembler, secret=True)
-    rom[63*2048:64*2048]=results_bank(assembler, game_over=True, secret=True)
+    rom[244*2048+0x500:244*2048+0x500+len(shot_code)]=shot_code
+    rom[245*2048:246*2048]=results_bank(assembler, game_over=True)
+    rom[246*2048:247*2048]=results_bank(assembler, secret=True)
+    rom[248*2048:249*2048]=results_bank(assembler, game_over=True, secret=True)
+    rom[249*2048:250*2048]=dashboard(assembler)
+    rom[250*2048:251*2048]=route_map(assembler)
+    assert len(rom)==524288
     rom[-2048:]=fixed
     return rom
 

@@ -26,15 +26,15 @@ Explore the blue-carpeted hangar, climb to the green armor, cross the slime, and
 
 Select **Play with sound** on the browser page, or open `Hangar-2600.3f` in Stella and press Fire. Up and Down move, Left and Right turn, and Fire shoots or uses a nearby switch. In the browser, Space acts as Fire.
 
-The red gauge shows health. Picking up armor restores health and lights the green indicator. After defeating the last imp, use the amber lever plate to finish. The results show time, kills, armor, and whether you found the hidden cache.
+The HUD shows health in red, shells in gold and armor in green. Armor restores health. Defeat the first guard and advance through the passage to collect a shotgun with six shells. It has a wider hit area than the pistol. When the shells run out, the pistol returns. After defeating the last imp, use the amber lever plate to finish. The results show time, kills, armor, and whether you found the hidden cache.
 
-Fire starts a fresh run from Game Over and returns to the title from the completion screen. Console Reset also returns to the title.
+Fire starts a fresh run from Game Over. After finishing, press Fire to see the [route map](screenshots/route-map.png), then again to return to the title. The plant is a teaser. Only the hangar is playable. Console Reset also returns to the title.
 
 Leave the title idle for about eight seconds to watch the attract run from spawn to the exit results. Move the stick or press Fire during the demo to return to the title.
 
 ## How it works
 
-The **512 KiB 3F cartridge** uses bank switching with a stock 6507 and TIA. The build resolves BSP visibility and projects separate upper and lower wall edges across 16 screen strips. During play, the 6507 reads those masks from ROM. The sunken carpet, slime, and armor stairs affect the wall bases and viewing height.
+The **512 KiB 3F cartridge** uses bank switching with a stock 6507 and TIA. The build resolves BSP visibility and projects separate upper and lower wall edges across 32 screen strips. During play, the 6507 reads those masks from ROM. The sunken carpet, slime, and armor stairs affect the wall bases and viewing height.
 
 There are **64 headings** and 11,520 views. Pillar side faces use alternating scanlines for shading, and a separate sample near the player’s feet shows the walkway edge. The TIA generates the soundtrack and sound effects. The attract run feeds recorded joystick and Fire inputs through the game code.
 
@@ -43,7 +43,7 @@ Stella verified **262 scanlines per complete NTSC frame** on the title screen, t
 <details>
 <summary>ROM layout and capture comparisons</summary>
 
-The views use 334,080 bytes of ROM, including 276,480 bytes of wall masks. Each view has four height bands on either side of the horizon. Shared graphics live in their own bank. The cartridge uses no coprocessor or extra RAM.
+The views use 472,320 bytes of ROM, including 414,720 bytes of wall masks. Each 41-byte view stores three upper bands, four lower bands, two shadow masks and five bytes of floor and object data. Banks 1–240 each hold 48 views. Shared graphics live in their own bank. The cartridge uses no coprocessor or extra RAM.
 
 [Earlier screenshots](screenshots/before) · [Close wall before](screenshots/before/close-wall.png) and [after](screenshots/close-wall.png) · [Far wall before](screenshots/before/far-wall.png) and [after](screenshots/far-wall.png)
 
