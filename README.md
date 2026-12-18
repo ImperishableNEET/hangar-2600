@@ -16,6 +16,8 @@ Open the ROM in Stella using DPC (10K). Press Fire to play or wait for the demo.
 
 [Guard](guard.png) &middot; [Final encounter](dark.png) &middot; [Switch](switch.png) &middot; [Results](results.png) &middot; [Game over](game-over.png)
 
+The results show kills and remaining health. “Entering Nuclear Plant” teases the next level. Only the hangar is playable.
+
 ## Cartridge
 
 Two 4 KiB banks hold 6507 code and data. DPC fetchers stream graphics and colors from 2 KiB of display ROM. There is no ARM or cartridge RAM. The view uses 16 strips, 64 headings and precomputed panoramas for 44 walkable cells. Position advances between cells but the perspective changes at cell boundaries. The route has three encounters with timed attacks. Slime is decorative. The last room has flickering light.

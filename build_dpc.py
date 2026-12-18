@@ -980,7 +980,6 @@ blank:
     bpl blank
     lda $83
     beq name
-    jsr $f4ea
     jmp other
 name:
     ldx #8
@@ -991,11 +990,12 @@ copy:
     bpl copy
 other:
     jsr $f598
+    jsr $f4ea
     jsr $f0bc
     lda $89
     and #32
     beq bright
-    lda #39
+    lda #42
     bne set
 bright:
     lda #48
@@ -1007,30 +1007,29 @@ set:
 asm(
     0xF4EA,
     """
-    ldx #4
-left:
-    lda $fdf0,x
-    sta $a2,x
-    lda #$a0
-    sta $a9,x
+    lda $83
+    cmp #3
+    bne done
+    ldx #8
+tail:
+    lda $fef0,x
+    sta $e0,x
     dex
-    bpl left
-    lda #$e0
-    sta $ab
+    bpl tail
+done:
     rts
 """,
 )
-put(0xFDF0, bytes([160, 96, 32, 96, 160]))
 asm(
     0xF0BC,
     """
     lda $83
     beq skip
     ldx $8c
-    ldy #25
+    ldy #18
     jsr $f0d4
     ldx $8d
-    ldy #18
+    ldy #12
     jmp $f0d4
 skip:
     rts
@@ -1095,7 +1094,7 @@ asm(
     f"""
     cpy #48
     beq done
-    ldx #36
+    ldx #24
 pad:
     sta $02
     dex
@@ -1398,6 +1397,7 @@ display(
 put(0xF7F0, bytes([89, 147]))
 font = dict(
     base.TEXT_FONT,
+    U=(10,10,10,10,4),
     D=(12, 10, 10, 10, 12),
     C=(6, 8, 8, 8, 6),
     G=(6, 8, 10, 10, 6),
@@ -1434,7 +1434,7 @@ def card(addr, lines):
                 suffix = "0".join(
                     format(font[c][i], "04b")[:3] for c in "OF " + maximum
                 )
-                pixels = ("0" + pixels).ljust(25, "0") + suffix
+                pixels = ("0000" + pixels).ljust(25, "0") + suffix
             else:
                 pixels = pixels.center(40, "0")
             for j in range(4):
@@ -1444,7 +1444,7 @@ def card(addr, lines):
             data[192 + top + i] = ink
             lead[top + i] = int(pixels[:4][::-1], 2) * 16
             mid[top + i] = int(pixels[20:24][::-1], 2) * 16
-    for y in (1, 16, 37):
+    for y in ((1, 16, 37) if addr == 0xFD00 else ()):
         for j, v in enumerate((0x3F, 255, 255, 0x3F)):
             data[j * 48 + y] = v
         data[192 + y] = 0x44
@@ -1486,21 +1486,21 @@ def card(addr, lines):
     if addr == 0xFD00:
         put(0xFCF0, mid[32:])
     put({0xFD00: 0xF09C, 0xFE00: 0xF7CB, 0xFF00: 0xFBA0}[addr], mid[:32])
+    if addr == 0xFE00:
+        # Mid-screen PF0 for the teaser replaces the title trim on rows 32-40.
+        put(0xFEF0, mid[32:41])
+    if addr != 0xFD00:
+        assert not any(lead[:42])
     put(addr, data)
 
 
-prompt = [(40, "PRESS FIRE", 0x2C)]
+prompt = [(42, "PRESS FIRE", 0x2C)]
 card(0xFD00, [(3, "HANGAR", 0x38), (10, "2600 DPC", 0x2C), (27, "NEET", 0x9C)] + prompt)
-card(
-    0xFE00,
-    [(3, "HANGAR", 0x2C), (10, "FINISHED", 0x46), (18, "KILLS", 0x0E), (25, "HP", 0x0E)]
-    + prompt,
-)
-card(
-    0xFF00,
-    [(3, "GAME", 0x46), (10, "OVER", 0x46), (18, "KILLS", 0x0E), (25, "HP", 0x0E)]
-    + prompt,
-)
+stats = [(12, "KILLS", 0x08), (18, "HP", 0x08)]
+again = [(42, "PRESS FIRE", 0x86)]
+card(0xFE00, [(0, "HANGAR", 0x28), (6, "FINISHED", 0x48)] + stats +
+     [(24, "ENTERING", 0x08), (30, "NUCLEAR", 0x28), (36, "PLANT", 0x28)] + again)
+card(0xFF00, [(0, "GAME", 0x48), (6, "OVER", 0x48)] + stats + again)
 assert len(rom) == 10240
 assert rom[0x10EB] == 0x60
 assert all(rom[b + 0xFF8 : b + 0xFFC] == bytes(4) for b in (0, 4096))
