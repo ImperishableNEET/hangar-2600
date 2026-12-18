@@ -1,0 +1,96 @@
+// SPDX-License-Identifier: GPL-2.0-only
+"use strict";
+const $ = id => document.getElementById(id);
+const canvas = $("screen"), ctx = canvas.getContext("2d", {alpha:false});
+const keys = {ArrowUp:16,ArrowDown:32,ArrowLeft:64,ArrowRight:128,Space:1,
+              KeyW:16,KeyS:32,KeyA:64,KeyD:128};
+const held = new Map();
+let pulse=0;
+let core, audio, rate, image, paused=false, last=0, clock=0, cursor=0;
+function clear(){ pulse=0; held.clear(); paint(); }
+function paint(){
+  const mask=[...held.values()].reduce((a,b)=>a|b,0);
+  for(const b of document.querySelectorAll("[data-key]"))
+    b.classList.toggle("down", Boolean(mask & +b.dataset.key));
+  return mask;
+}
+function pause(value){
+  paused=value;
+  clear();
+  $("pause").textContent=paused?"Resume":"Pause";
+  last=cursor=0;
+  if(paused) audio.suspend(); else {audio.resume();canvas.focus({preventScroll:true});}
+}
+function frame(now){
+  if(!paused){
+    clock+=last?Math.min(66,now-last):17;
+    last=now;
+    let redraw=false;
+    while(clock>=1000/60){
+      clock-=1000/60;
+      const n=core._step([...held.values()].reduce((a,b)=>a|b,pulse>0?1:0));
+      if(pulse) pulse--;
+      redraw=true;
+      if(n && !audio.muted && cursor<audio.currentTime+0.12){
+        const buffer=audio.createBuffer(1,n,rate), out=buffer.getChannelData(0);
+        const at=core._pcm()>>>1;
+        for(let i=0;i<n;i++)out[i]=core.HEAP16[at+i]/32768;
+        const src=audio.createBufferSource();
+        src.buffer=buffer;src.connect(audio.destination);
+        if(cursor<audio.currentTime)cursor=audio.currentTime+0.045;
+        src.start(cursor);cursor+=n/rate;
+      }
+    }
+    const wh=core._dimensions(),w=wh>>>16,h=wh&65535;
+    if(redraw && w && h){
+      if(canvas.width!==w || canvas.height!==h || !image){
+        canvas.width=w;canvas.height=h;image=ctx.createImageData(w,h);
+      }
+      const start=core._picture();
+      image.data.set(core.HEAPU8.subarray(start,start+w*h*4));
+      ctx.putImageData(image,0,0);
+    }
+  }
+  requestAnimationFrame(frame);
+}
+$("start").onclick=async()=>{
+  const btn=$("start");$("film").pause();$("status").textContent="";btn.disabled=true;btn.textContent="Loading cartridge…";
+  try{
+    audio=new AudioContext();await audio.resume();
+    const response=await fetch($("rom").getAttribute("href"));
+    if(!response.ok)throw Error("ROM unavailable");
+    const bytes=new Uint8Array(await response.arrayBuffer());
+    core=await Stella();
+    if(bytes.length!==+canvas.dataset.size)throw Error("Wrong cartridge size");
+    core.HEAPU8.set(bytes,core._cartridge());
+    rate=core._boot(bytes.length);
+    if(!rate)throw Error("Cartridge failed to boot");
+    $("cover").hidden=true;canvas.hidden=false;$("tools").hidden=false;$("pad").hidden=false;
+    canvas.focus({preventScroll:true});requestAnimationFrame(frame);
+  }catch(e){
+    console.error(typeof e==="number"?core.getExceptionMessage(e):e);audio?.close();core=null;
+    btn.disabled=false;btn.textContent="Retry";
+    $("status").textContent="Could not load the emulator. Try reloading this page or download the ROM below.";
+  }
+};
+$("pause").onclick=()=>pause(!paused);
+$("mute").onclick=()=>{audio.muted=!audio.muted;$("mute").textContent=audio.muted?"Unmute":"Mute";canvas.focus({preventScroll:true});};
+$("reset").onclick=()=>{core._restart();pause(false);};
+window.addEventListener("keydown",e=>{
+  if(!rate || paused || !keys[e.code] || e.ctrlKey || e.metaKey || e.altKey)return;
+  if(e.code==="Space" && e.target.closest("button") && !e.target.dataset.key)return;
+  e.preventDefault();if(e.code==="Space")pulse=3;held.set(e.code,keys[e.code]);paint();
+});
+window.addEventListener("keyup",e=>{held.delete(e.code);paint();});
+window.addEventListener("blur",clear);
+document.addEventListener("visibilitychange",()=>{if(document.hidden && rate)pause(true);});
+for(const b of document.querySelectorAll("[data-key]")){
+  b.oncontextmenu=e=>e.preventDefault();
+  b.onpointerdown=e=>{
+    e.preventDefault();if(paused)pause(false);
+    b.setPointerCapture(e.pointerId);if(+b.dataset.key===1)pulse=3;held.set(e.pointerId,+b.dataset.key);paint();
+  };
+  b.onlostpointercapture=b.onpointercancel=b.onpointerup=e=>{held.delete(e.pointerId);paint();};
+}
+$("film").onplay=()=>{if(rate)pause(true);};
+

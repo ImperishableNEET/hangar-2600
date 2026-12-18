@@ -4,7 +4,7 @@
 
 An experimental Doom E1M1 demake for an unmodified NTSC Atari 2600. This edition uses a 32 KiB CDFJ+ cartridge with an ARM coprocessor for real-time BSP rendering.
 
-[Download the release](https://github.com/ImperishableNEET/hangar-2600-fx/releases/latest) &middot; [Stella capture with sound](Hangar-FX.mp4) &middot; [CDFJ+ ROM](Hangar-FX.cdf)
+[**Play in your browser**](https://imperishableneet.github.io/hangar-2600-fx/) &middot; [Download the release](https://github.com/ImperishableNEET/hangar-2600-fx/releases/latest) &middot; [Stella capture with sound](Hangar-FX.mp4) &middot; [CDFJ+ ROM](Hangar-FX.cdf)
 
 Open the ROM in a recent Stella with CDFJ+ support. Press Fire to play, or wait about three seconds for the attract run. Move forward and backward with Up and Down, rotate with Left and Right, and tap Fire to shoot, open the blue shutter or activate the exit. Reset returns to the title.
 
@@ -43,3 +43,9 @@ CDFJ+ driver v48 fragments come from the [Gamax Software template](https://githu
 [Listen to the original TIA loop](Breach-Current-III.m4a)
 
 Sixteen bars at roughly 112.5 BPM. Muted low notes alternate with a ringing upper riff, a half-time break and an offbeat second section. The percussion shares its channel with weapon sounds. The score repeats after 2,048 NTSC frames, about 34 seconds. The solo recording comes from standing still at the start in Stella.
+
+## Browser play
+
+Select **Play with sound**, then press Space or tap Fire. Move and turn using the arrow keys, WASD or the touch pad. Pause, mute and reset are available below the game.
+
+The browser runs the same downloadable cartridge through a local WebAssembly build of [Stella](https://github.com/stella-emu/stella/tree/6c074b814c5f02e87dcd4f77f2df0c3c023a4e60). [Emulator source, GPL license and build instructions](stella-source.zip). To run locally, serve this folder with `python -m http.server 8000 --bind 127.0.0.1` and open http://127.0.0.1:8000/.
