@@ -86,7 +86,7 @@ place_gun:
     dey
     bne place_gun
     sta $51
-    lda #$3e
+    lda #$44
     sta $47
     lda $e4
     sta $44
@@ -115,10 +115,20 @@ place_fireball:
     sta $0296
     lda $95
     cmp #1
-    bne blank
+    bne floor_detail
     jsr finish_view
     lda #0
     sta $95
+floor_detail:
+    ldx #0
+    lda $80
+    cmp #56
+    bcs detail_ready
+    lda $82
+    bne detail_ready
+    dex
+detail_ready:
+    stx $8a
 blank:
     lda $0284
     bne blank
@@ -173,13 +183,9 @@ texture_line:
     sta $4f
     tya
     eor $ed
-    and #$fc
-    bne no_orb
-    lda #2
-    bne draw_orb
-no_orb:
+    cmp #4
     lda #0
-draw_orb:
+    sbc #0
     sta $5e
     lda $c0,x
     sta $4f
@@ -188,6 +194,9 @@ draw_orb:
     lda texture,y
     and $9a
     sta $48
+    lda $f488,x
+    and $8a
+    sta $5c
     sta $42
     dey
     bpl picture
@@ -196,6 +205,7 @@ draw_orb:
     sta $4e
     sta $4f
     sta $5b
+    sta $5c
     lda $ea
     beq gun_floor
     lda #$42
@@ -272,7 +282,7 @@ enemy_turn:
     cmp #1
     bne live
     lda $e8
-    and #63
+    and #127
     bne live
     lda $e9
     beq live
@@ -305,14 +315,19 @@ check_demo:
     bit $4c
     bpl demo_end
     lda $8d
-    cmp #5
+    cmp #13
     bcs demo_end
+    ldx #247
+    cmp #8
+    bcc demo_page
+    ldx #244
+    and #7
+demo_page:
     ora #$f0
     sta $f1
     lda #0
     sta $f0
-    lda #244
-    sta $3f
+    stx $3f
     ldy $e8
     lda ($f0),y
     sta $f2
@@ -701,7 +716,7 @@ actor_kind:
     beq save_actor
     lda $81
     cmp #137
-    bcc early_no_guard
+    bcc save_actor
     lda #2
     sta $89
     jmp panel_sprite
@@ -709,12 +724,7 @@ early_no_guard:
     rts
 save_actor:
     stx $9a
-    txa
-    and $e0
-    beq actor_visible
-    cpx $9d
-    bne early_no_guard
-actor_visible:
+
     lda $8c
     and #15
     beq early_no_guard
@@ -732,6 +742,34 @@ guard_far:
     lda #0
 guard_size:
     sta $e4
+    cpx #1
+    bne scale_done
+    bit $e0
+    bmi survivor
+    lda #2
+    sta $e4
+    bne scale_done
+survivor:
+    lda $9d
+    cmp #12
+    bcs approaching
+    inc $e6
+    inc $e6
+    bne advance_guard
+approaching:
+    cmp #24
+    bcs near_guard
+    inc $e6
+near_guard:
+    cmp #32
+    bcs close_guard
+advance_guard:
+    inc $9d
+    bne scale_done
+close_guard:
+    lda #7
+    sta $e4
+scale_done:
     txa
     and $e0
     beq live_pose
@@ -764,8 +802,9 @@ stride_ready:
     lda $93
     bne attack_pose
     lda $e8
-    and #16
-    beq enemy_pose_ready
+    and #63
+    cmp #50
+    bcc enemy_pose_ready
 attack_pose:
     lda #40
     sta $9e
@@ -786,10 +825,15 @@ cool_guard:
     lda $9a
     cmp #1
     bne monster_color
-    lda #$28
+    lda #$3c
     bne guard_color
 monster_color:
+    lda $e8
+    and #63
+    cmp #50
     lda #$46
+    bcc guard_color
+    lda #$2e
 guard_color:
     sta $e5
     lda $9a
@@ -923,7 +967,10 @@ copy_floor:
     ldy #40
     lda ($86),y
     sta $85
-    ldx $f5
+    lda #249
+    sta $3f
+    jsr $f790
+    stx $f5
     stx $3f
     jsr carpet_rows
     jmp $f4a0
@@ -949,10 +996,6 @@ door_done:
 
 # Original eight-bit silhouettes, ordered from the bottom of the screen upward.
 ENEMY = bytes.fromhex('66 66 66 24 3c 3c 3c 7e ff db db ff 7e 3c 3c 7e 5a 7e 7e 00')
-WEAPON = bytes.fromhex('7e 7e 3c 3c 3c 3c 3c 3c 18 18 18 18 08 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00')
-FLASH = WEAPON[:15] + bytes.fromhex('18 18 18 3c 3c 7e ff 7e 3c 18 5a 18 00 10 00 00 00')
-WEAPON_TONES = bytes([0x36]*7 + [0x04,0x06]*7 + [0x08]*5 + [0x0c]*2 + [0x2e]*4)
-
 # Forward is +x. The armor stair is on the player's left; the courtyard is
 # on the right. The forward passage bends right before the combat bulkhead.
 OUTLINE = [
@@ -971,7 +1014,7 @@ STAIR_TREADS = [
 ]
 LEDGE = [((left,high),(right,high)) for left,right,_,high in STAIR_TREADS]
 PILLARS = [
-    (4.92,0.51,5.38,0.97), (4.92,3.10,5.38,3.53),
+    (4.98,0.56,5.32,0.92), (4.98,3.14,5.32,3.49),
     (7.48,0.99,7.86,1.37), (7.48,2.96,7.86,3.34),
 ]
 
@@ -1068,8 +1111,8 @@ def project(wall, pose, heading, column):
     hit_y = a[1]+fraction*segment[1]
     eye = sector_floor(*pose)+1.0
     floor = sector_floor(hit_x,hit_y)
-    ceiling = 3.4 if ledge == 2 else 1.05 if ledge == 3 else 2.1 if ledge == 4 else 2.2
-    return (extent((ceiling-eye)*9/distance), extent((eye-floor)*9/distance))
+    ceiling = 2.68 if ledge == 2 else 1.05 if ledge == 3 else 2.1 if ledge == 4 else 2.2
+    return (extent((ceiling-eye)*9/distance), extent((eye-floor)*9/distance),distance)
 
 
 def sector_floor(x, y):
@@ -1123,7 +1166,7 @@ def project_leaf(leaf, pose, heading):
             if edges:
                 a,b,material = wall
                 dark_side = material != 3 and abs(b[1]-a[1]) < abs(b[0]-a[0])
-                hits.append((*edges,dark_side))
+                hits.append((*edges[:2],dark_side,edges[2]))
                 break
         else:
             hits.append(0)
@@ -1149,15 +1192,38 @@ def wall_rows(leaves, pose, heading):
     x = pose[0]
     order = (0, 1, 2) if x < 5 else (1, 0, 2) if x < 8.5 else (2, 1, 0)
     candidates = [project_leaf(leaves[i], pose, heading) for i in order]
-    bounds = [next((edges for edges in strip if edges), (0,0,False))
+    bounds = [next((edges for edges in strip if edges), (0,0,False,100))
               for strip in zip(*candidates)]
     # Keep full silhouettes on the main scanlines. On alternating upper
     # scanlines, omit the side faces to dither them against the background.
-    # Three upper steps with two shadow masks, four independent lower steps.
+    # Three upper steps, two shadow masks and four lower steps.
     bands = [(0,0,False),(0,2,False),(0,3,False),(0,3,True),
              (1,0,False),(1,1,False),(1,2,False),(1,3,False),(0,2,True)]
     aperture = [window_distance(pose,heading,c*.5-.25) for c in range(32)]
+    # Span only the top of a portal. The opening exposes the next BSP
+    # leaf, and nearer solid faces occlude both the jambs and lintel.
+    a=heading*pi/32
+    portal=[None]*32
+    for c in range(32):
+        slope=(c-15.5)*.045
+        dx,dy=cos(a)-slope*sin(a),sin(a)+slope*cos(a)
+        for axis,plane,lo,hi in ((0,8.55,1.1,3.88),(0,11.25,2.4,4.22),(1,4.36,13.55,15.55)):
+            ray=(dx,dy)[axis]
+            if abs(ray)<.001:
+                continue
+            dist=(plane-pose[axis])/ray
+            across=pose[1-axis]+dist*(dy,dx)[axis]
+            if .08<dist<min(4.2,bounds[c][3]) and lo<=across<=hi:
+                portal[c]=(min(across-lo,hi-across)<.16,extent(7/dist))
+                break
     def occupied(column, edge, row, shade):
+        arch=portal[column]
+        if arch:
+            post,opening=arch
+            if post and row<min(4,opening+1):
+                return not shade
+            if not edge and row>=max(2,opening):
+                return True
         bounds_here = bounds[column]
         if bounds_here[edge] > row and not (shade and (bounds_here[2] or bounds_here[0]<=2)):
             return True
@@ -1169,8 +1235,25 @@ def wall_rows(leaves, pose, heading):
         return row >= min(3,frame_start)
 
     # Pack in reflected PF1/PF2 playback order.
-    return bytes(sum(occupied(start+bit,edge,row,shade) << (7-bit if start in (0,16) else bit)
+    pixels=bytearray(sum(occupied(start+bit,edge,row,shade) << (7-bit if start in (0,16) else bit)
                      for bit in range(8)) for edge,row,shade in bands for start in range(0,32,8))
+    if x>=10.5 and pose[1]<4.25:
+        # The crossing trades two wall stipple rows for two extra floor
+        # samples. Every bit uses the same tread test as damage detection.
+        for index,(slot,depth) in enumerate(zip((4,5,6,7,8,3),(3.25,2.7,2.08,1.63,1.12,.71))):
+            pixels[slot*4:slot*4+4]=bytes(4)
+            for c in range(32):
+                slope=(c-15.5)*.045
+                u=x+depth*(cos(a)-slope*sin(a))
+                v=pose[1]+depth*(sin(a)+slope*cos(a))
+                if index<2:
+                    solid=bounds[c][1]>index
+                else:
+                    solid=not is_slime(u,v) and is_open(u,v)
+                if solid:
+                    bit=7-c%8 if c//8 in (0,2) else c%8
+                    pixels[slot*4+c//8] |= 1<<bit
+    return pixels
 
 
 def guard_position(pose, heading, walls):
@@ -1198,7 +1281,7 @@ def guard_position(pose, heading, walls):
         along = cross(q,(rx,ry))/divisor
         if 1e-5 < hit < .99999 and -1e-5 <= along <= 1.00001:
             return 0
-    size = 0 if depth>2.4 else 1 if depth>1.1 else 2
+    size = 0 if depth>3.6 else 1 if depth>1.65 else 2
     half_width = (4,8,16)[size]
     left = 80 + (lateral/depth)*(64/.72)-half_width
     delay = max(5,min(13,round((left-79)/15)+9))
@@ -1282,7 +1365,7 @@ def carpet_masks(pose, heading):
         for column, bit in enumerate((1,2,4,8,128,64,32,16)):
             offset = (column-3.5)*.18
             for height, left, right, top, bottom in regions:
-                distance = 13*height/(2.35+4*band)
+                distance = 15*height/(2.35+4*band)
                 x = pose[0]+distance*(dx-offset*dy)
                 y = pose[1]+distance*(dy+offset*dx)
                 if left <= x < right and top <= y < bottom:
@@ -1463,11 +1546,13 @@ end:
 # Source: Prokofiev, Toccata in D minor, Op.11, first edition,
 # printed pp. 3-4. A bar is eight sixteenths; None extends the last note.
 D_PEDAL = (50,38,50,38,50,38,50,38)
+# Group the octave drops 3+3+2 on the answering bars.
+D_ACCENTS = (38,50,50,38,50,50,38,50)
 A_FIGURE = (57,57,53,57,50,50,50,53)
 D_FIGURE = (62,62,58,62,55,55,55,58)
 TOCCATA_BARS = (
     # I. Keep the printed opening's repeated note and low-octave attacks.
-    D_PEDAL, D_PEDAL, D_PEDAL, D_PEDAL,
+    D_PEDAL, D_PEDAL, D_ACCENTS, D_PEDAL,
     (50,38,50,53,50,38,50,53),
     (50,38,50,54,50,38,50,54),
     (50,50,38,50,51,50,49,50),
@@ -1496,7 +1581,7 @@ TOCCATA_BARS = (
     (57,56,55,54,53,52,51,49),
     (50,38,50,53,50,52,50,51),
     (50,38,50,49,50,51,50,49),
-    (50,50,38,50,50,38,50,38),
+    D_ACCENTS,
     (50,38,50,38,49,51,50,None),
 )
 
@@ -1696,7 +1781,9 @@ def score_bank(assembler):
         divisor = min(range(32),key=lambda n:abs(31400/(divider*(n+1))/hz-1))
         divisors.append(divisor)
         controls.append(control)
-        durations.append(ticks)
+        # Gate the low pedal tightly. Let the upper register ring through
+        # the end of its pulse without changing the ROM event timeline.
+        durations.append(max(ticks,2) if midi>=57 else ticks)
     assert len(index)==256 and len(keys)<=32 and len(driver)<256
     projector=orb_routine(assembler,0xF730,ORB_PROJECT)
     room=orb_routine(assembler,0xF480,LAST_ROOM)
@@ -1705,11 +1792,14 @@ def score_bank(assembler):
     for offset,data in (
         (0x000,driver),(0x100,index),(0x200,divisors),
         (0x230,controls),(0x260,durations),
-        (0x280,bytes((11,8,5,0))),
+        # Four-frame lead envelope. Leave a clean gap after each attack.
+        (0x280,bytes((12,8,3,0))),
+        # AUDC, AUDF and AUDV per frame. The last two frames anticipate
+        # the downbeat with a second kick under the clipped noise hat.
         (0x284,bytes((8,8,8,8, 8,8,8,8, 8,8,8,8, 8,8,8,8))),
-        (0x294,bytes((22,26,31,31, 3,4,5,5, 13,16,19,22, 4,5,5,5))),
-        (0x2a4,bytes((7,4,2,0, 3,1,0,0, 7,4,2,0, 3,1,0,0))),
-        (0x2b4,bytes((11,9,8,7))),
+        (0x294,bytes((17,24,31,31, 2,4,5,5, 10,14,19,23, 3,5,19,28))),
+        (0x2a4,bytes((8,5,2,0, 3,1,0,0, 8,5,3,1, 3,0,5,2))),
+        (0x2b4,bytes((12,10,8,6))),
         (0x2e0,bytes((0,64,128,192))),
         (0x2e4,bytes((128,128,0,128,128,128,128,0,0,128,128,128,0,128,128,128))),
         # Enemy flags are interleaved with the armor and exit flags.
@@ -2021,9 +2111,11 @@ save_time:
     ldx #0
     jsr $f2c0
     lda $e0
+    cmp #128
     and #25
     tay
     lda $f1c0,y
+    adc #0
     ldx #5
     jsr $f2c0
     lda $e0
@@ -2095,7 +2187,6 @@ result_blank:
     bne result_blank
     lda #0
     sta $48
-    lda #0
     sta $41
     ldy #191
 result_line:
@@ -2323,7 +2414,12 @@ pistol:
     bcs shot_done
 register_hit:
     lda $eb
-    sta $9d
+    cmp #1
+    bne kill
+    bit $e0
+    bmi kill
+    lda #128
+kill:
     ora $e0
     sta $e0
 shot_done:
@@ -2332,18 +2428,28 @@ shot_done:
 
 
 def attract_inputs():
-    """Replay joystick inputs from the walkthrough, including the exit switch."""
-    inputs = bytearray([255]*1280)
+    """Active-low joystick recording, split at frame 2048 across banks 247 and 244."""
+    inputs = bytearray([255]*3328)
+    left, right, forward, back, fire = 64, 128, 16, 32, 1
     for start, end, mask in (
-        (46,70,0x80), (89,113,0x40), (128,141,0x10), (162,194,0x40),
-        (213,237,0x10), (257,277,0x20), (304,336,0x80), (358,389,0x10),
-        (405,413,0x80), (431,440,0x10), (461,463,1), (505,507,1),
-        (538,556,0x10), (612,628,0x40), (627,629,1), (645,661,0x10), (676,692,0x80),
-        (712,723,0x10), (752,776,0x80), (803,812,0x10), (842,850,0x40),
-        (1002,1004,1), (1033,1040,0x10), (1080,1082,1),
+        # Look through the courtyard window and climb the armor stairs.
+        (175,199,right), (215,223,right), (288,296,left), (410,434,left),
+        (513,526,forward), (611,643,left), (790,814,forward), (898,918,back),
+        (1073,1105,right), (1116,1128,right), (1140,1152,left),
+        # Inspect the computer hall, open the shutter and engage the pair.
+        (1255,1286,forward), (1320,1338,left), (1440,1458,right),
+        (1622,1630,right), (1648,1657,forward), (1690,1692,fire),
+        (1786,1788,fire), (1840,1842,fire),
+        # Step clear of the projectile, then look down the next tread.
+        (1979,1997,forward), (1999,2015,left), (2050,2052,fire),
+        (2053,2059,forward), (2080,2092,left), (2140,2152,right),
+        (2188,2198,forward), (2213,2229,right), (2313,2324,forward),
+        # Dark passage and final switch.
+        (2417,2441,right), (2468,2477,forward), (2507,2515,left),
+        (2595,2597,fire), (2698,2705,forward), (2745,2747,fire),
     ):
         for frame in range(start,end):
-            inputs[frame+1] &= 255 ^ mask
+            inputs[frame] &= 255 ^ mask
     return inputs
 
 
@@ -2352,8 +2458,14 @@ def wall_band(distance):
 
 
 WEAPON_BOB = """
-    lda #5
+    lda #4
     ldx $ec
+    cpx #15
+    bcs store_bob
+    lda #0
+    cpx #6
+    bcs store_bob
+    txa
     bne store_bob
     lda $f2
     and #$30
@@ -2580,13 +2692,19 @@ meter:
     bank[0x180:0x180+len(audio)]=audio
     bank[0x1c0:0x1d3]=bytes((4,6,8,6,4,4,5,7,22,26,31,27,24,21,18,16,13,10,8))
     bank[0x1e0:0x1f3]=bytes((1,3,4,6,8,2,5,8,2,1,2,3,4,6,8,10,11,13,15))
-    barrel=bytes.fromhex('7e ff ff 7e 7e 7e 7e 7e 7e 7e 3c 3c 3c 3c 3c 3c 3c 24 24 24 24 24 3c 18')
-    burst=bytes.fromhex('3c 7e ff ff 7e 7e db 3c 18 5a 18 00')
-    for i,art in enumerate((bytes([126]*16)+WEAPON,bytes([126]*16)+FLASH,
-                            barrel,barrel+burst,barrel[:5]+barrel[10:])):
+    pistol=bytes.fromhex("3c 7e 7e 7e 7e 3c 3c 3c 3c 3c 3c 24 24 24 3c 3c 24 24 3c 18")
+    barrel=bytes.fromhex("7e ff ff 7e 7e ff ff 7e 7e 7e 3c 3c 3c 3c 3c 24 24 24 24 24 24 24 24 3c 24 3c 18")
+    burst=bytes.fromhex("3c db ff 7e ff 5e 3c 52 18 08 10")
+    for i,art in enumerate((pistol,pistol+burst,
+                            barrel,barrel+burst,barrel[:4]+barrel[12:])):
         pos=48*i
         bank[0x200+pos:0x200+pos+len(art)]=art
-        tones=bytes([0x36]*16)+WEAPON_TONES if i<2 else bytes([0x36]*5+[0x24,0x26]*3+[0x04,0x08]*6+[0x0c]+[0x2e,0x1c]*12)
+        steel=[0x04,0x06,0x08,0x06]*6
+        grip=[0x36]*5 + ([0x24,0x28]*3 if i>=2 else [])
+        tones=bytearray((grip+steel*2)[:48])
+        if i in (1,3):
+            muzzle=len(art)-len(burst)
+            tones[muzzle:muzzle+len(burst)]=bytes([0x1e,0x2e,0x0e,0x2a,0x1e,0x2e,0x28,0x1e,0x2a,0x2c,0x26])
         bank[0x300+pos:0x330+pos]=tones
     for n,rows in enumerate(((7,5,5,5,7),(2,6,2,2,7),(7,1,7,4,7),(7,1,7,1,7),
                              (5,5,7,1,1),(7,4,7,1,7),(7,4,7,5,7))):
@@ -2604,6 +2722,28 @@ meter:
         bank[0x700+i*16:0x710+i*16]=bytes.fromhex(face)
     for i,ink in enumerate((0x48,0x2c,0xca)):
         bank[0x760+16*i:0x770+16*i]=bytes(0x08 if y in (0,15) else ink for y in range(16))
+    # Match the quantized camera cell used to generate the wall packet.
+    choose=orb_routine(assembler,0xf790,"""
+    ldx #251
+    lda $81
+    cmp #72
+    bcc ready
+    ldx #0
+    lda $80
+    cmp #96
+    bcc ready
+    ldx #252
+    cmp #168
+    bcc ready
+    inx
+    lda $81
+    cmp #120
+    bcc ready
+    inx
+ready:
+    rts
+""")
+    bank[0x790:0x790+len(choose)]=choose
     return bank
 
 
@@ -2659,6 +2799,45 @@ def route_map(assembler):
                 bits=[1]*40
         line(y,bits,ink)
     return bank
+
+
+def scene_bank(shared,bank_id):
+    """Same raster code in each bank, with local TIA color and row tables."""
+    scene=shared.copy()
+    # Player 1 draws debris below the horizon before doubling as the gun.
+    if bank_id==0:
+        scene[0x48d]=0x76
+    base,trim,ceiling={
+        0:(0xf4,0xf8,0x04), 251:(0x08,0x0c,0x04),
+        252:(0x82,0x9c,0x02),253:(0xc2,0xd6,0x04),254:(0x02,0x46,0x00)
+    }[bank_id]
+    for y in range(128):
+        light=trim if y in (46,48,78,80,108,110) else base
+        if y%16 in (0,1):
+            light=base&0xf0
+        if bank_id==0 and 52<=y<=76:
+            light=0x02 if y%8 else 0x08
+        if y<23 and bank_id!=253:
+            light=0x06
+        scene[0x80+y]=light
+        for offset in (0x100,0x180):
+            if y>=64:
+                scene[offset+y]=ceiling if y%24>1 else 0x02
+            elif bank_id==251:
+                scene[offset+y]=0x0a if y%12<3 else 0x02
+            elif bank_id==254:
+                scene[offset+y]=0x42 if y<12 else 0x40
+            elif bank_id==0 and y<19:
+                scene[offset+y]=0x04
+        if bank_id==253:
+            if y>=64:
+                slot=0 if y<80 else 1 if y<96 else 2
+            else:
+                slot=(3,8,7,6,5,4)[sum(y>=t for t in (12,24,36,48,56))]
+                scene[0x80+y]=0x28 if y<48 else 0xd4
+                scene[0x100+y]=scene[0x180+y]=0x86 if y%10<2 else 0x82
+            scene[y]=scene[0x620+y]=slot
+    return scene
 
 
 def build():
@@ -2814,10 +2993,11 @@ def build():
     shared[0x300:0x380]=sprite('3c 3c 3c 7e 7e 66 7e ff ff e7 c3 00',44)
     rom=bytearray(256*2048)
     shared[0x400:0x440]=bytes(1+h*180//48 for h in range(64))
-    rom[:2048]=shared
+    for bank_id in (0,251,252,253,254):
+        scene=scene_bank(shared,bank_id)
+        rom[bank_id*2048:(bank_id+1)*2048]=scene
     packets=[]
     for heading in range(64):
-
         for pose in poses:
             packet=wall_rows(leaves,pose,heading)
             slime_view=pose[0]>=10.4
@@ -2870,7 +3050,9 @@ no_warning:
     rom[241*2048+0x3e0:241*2048+0x3e0+len(warning)]=warning
     rom[242*2048:243*2048]=title_bank(assembler)
     rom[243*2048:244*2048]=results_bank(assembler)
-    rom[244*2048:244*2048+1280]=attract_inputs()
+    tour=attract_inputs()
+    rom[247*2048:248*2048]=tour[:2048]
+    rom[244*2048:244*2048+1280]=tour[2048:]
     shot_code=orb_routine(assembler,0xF500,SHOT_AND_SECRET)
     rom[244*2048+0x500:244*2048+0x500+len(shot_code)]=shot_code
     rom[245*2048:246*2048]=results_bank(assembler, game_over=True)
