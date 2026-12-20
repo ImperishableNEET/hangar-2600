@@ -23,14 +23,21 @@
 <div id="cover"><img alt="Hangar 2600 title" ><button id="start">Play with sound</button></div>
 <canvas hidden id="screen" tabindex="0" aria-label="Hangar 2600 gameplay" data-size="524288"></canvas>
 </div>
-<details id="music-options">
+<div id="music-options">
+<label for="soundtrack">Soundtrack</label>
+<select id="soundtrack">
+<option value="original">Breach Current III</option>
+<option value="wad" disabled>At Doom’s Gate (saved WAD)</option>
+</select>
+<details>
 <summary>Use music from your Doom WAD</summary>
-<p>Choose your own WAD before starting. This browser remembers the converted music across editions and visits. The WAD file is never uploaded or saved. Select Clear to return to Breach Current III.</p>
+<p>Choose your own WAD before starting. This browser remembers the converted music across editions and visits. The WAD file is never uploaded or saved. Select Clear to delete the saved WAD music.</p>
 <label for="wad-file">Doom WAD</label>
 <input id="wad-file" type="file" accept=".wad">
 <button id="clear-wad" type="button">Clear</button>
 <p id="music-choice" role="status"></p>
 </details>
+</div>
 <div id="tools" hidden><button id="pause">Pause</button><button id="mute">Mute</button><button id="reset">Reset</button></div>
 <div id="pad" hidden><div class="stick">
 <button data-key="16" aria-label="Forward">&#9650;</button><button data-key="64" aria-label="Turn left">&#9664;</button><button data-key="128" aria-label="Turn right">&#9654;</button><button data-key="32" aria-label="Back">&#9660;</button>

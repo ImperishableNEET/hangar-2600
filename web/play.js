@@ -55,6 +55,8 @@ function frame(now){
 }
 const wadPicker = $("wad-file");
 const musicChoice = $("music-choice");
+const soundtrack = $("soundtrack");
+const soundtrackKey = "hangar.soundtrack.v1";
 const savedScoreKey = "hangar.wadMusic.v1";
 
 function restoreScore() {
@@ -73,6 +75,26 @@ function restoreScore() {
 
 let importedScore = restoreScore();
 const selected = "At Doom’s Gate saved in this browser.";
+function updateSoundtrack() {
+  let choice;
+  try {
+    choice = localStorage.getItem(soundtrackKey);
+  } catch {
+    // The selector still works for the current page.
+  }
+  soundtrack.querySelector('option[value="wad"]').disabled = !importedScore;
+  soundtrack.value = importedScore && choice !== "original" ? "wad" : "original";
+}
+
+soundtrack.onchange = () => {
+  try {
+    localStorage.setItem(soundtrackKey, soundtrack.value);
+  } catch {
+    // The current selection still applies when the game starts.
+  }
+};
+
+updateSoundtrack();
 if (importedScore) musicChoice.textContent = selected;
 
 function rememberScore(score) {
@@ -94,6 +116,7 @@ function syncSavedScore() {
   if (rate || $("start").disabled) return;
   importedScore = restoreScore();
   wadPicker.value = "";
+  updateSoundtrack();
   musicChoice.textContent = importedScore ? selected : "";
 }
 
@@ -101,7 +124,7 @@ window.addEventListener("pageshow", event => {
   if (event.persisted) syncSavedScore();
 });
 window.addEventListener("storage", event => {
-  if (event.key === savedScoreKey || event.key === null) syncSavedScore();
+  if (event.key === savedScoreKey || event.key === soundtrackKey || event.key === null) syncSavedScore();
 });
 
 wadPicker.onchange = async () => {
@@ -111,6 +134,9 @@ wadPicker.onchange = async () => {
   wadPicker.disabled = $("clear-wad").disabled = true;
   try {
     importedScore = wadMusic.read(await file.arrayBuffer());
+    updateSoundtrack();
+    soundtrack.value = "wad";
+    soundtrack.onchange();
     musicChoice.textContent = rememberScore(importedScore) ? selected :
       "At Doom’s Gate selected. Browser storage is unavailable, so select it again on your next visit.";
   } catch (error) {
@@ -126,6 +152,7 @@ $("clear-wad").onclick = () => {
   wadPicker.value = "";
   importedScore = null;
   const cleared = rememberScore(null);
+  updateSoundtrack();
   musicChoice.textContent = cleared ? "Breach Current III selected." :
     "Breach Current III selected for this page. Browser storage is unavailable.";
 };
@@ -140,7 +167,7 @@ $("start").onclick=async()=>{
     const bytes=new Uint8Array(await response.arrayBuffer());
     core=await Stella();
     if(bytes.length!==+canvas.dataset.size)throw Error("Wrong cartridge size");
-    if(importedScore) await wadMusic.apply(bytes, importedScore);
+    if(importedScore && soundtrack.value === "wad") await wadMusic.apply(bytes, importedScore);
     core.HEAPU8.set(bytes,core._cartridge());
     rate=core._boot(bytes.length);
     if(!rate)throw Error("Cartridge failed to boot");
