@@ -55,21 +55,59 @@ function frame(now){
 }
 const wadPicker = $("wad-file");
 const musicChoice = $("music-choice");
-let importedScore = null;
-wadPicker.onchange = async () => {
-  importedScore = null;
-  const file = wadPicker.files[0];
-  if (!file) {
-    musicChoice.textContent = "";
-    return;
+const sessionScoreKey = "hangar.wadMusic.v1";
+
+function restoreScore() {
+  try {
+    const score = JSON.parse(sessionStorage.getItem(sessionScoreKey));
+    if (score?.notes?.length === 512 && score?.drums?.length === 256 &&
+        score.notes.every(value => Number.isInteger(value) && value >= 0 && value <= 0xcff) &&
+        score.drums.every(value => Number.isInteger(value) && value >= 0 && value <= 40 && value % 8 === 0)) {
+      return {notes: Uint16Array.from(score.notes), drums: Uint8Array.from(score.drums)};
+    }
+  } catch {
+    // The picker also works when session storage is blocked.
   }
+  return null;
+}
+
+let importedScore = restoreScore();
+const selected = "At Doom’s Gate selected for this tab.";
+if (importedScore) musicChoice.textContent = selected;
+
+function rememberScore(score) {
+  try {
+    if (score) {
+      sessionStorage.setItem(sessionScoreKey, JSON.stringify({
+        notes: Array.from(score.notes), drums: Array.from(score.drums)
+      }));
+    } else {
+      sessionStorage.removeItem(sessionScoreKey);
+    }
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+window.addEventListener("pageshow", event => {
+  if (!event.persisted || rate || $("start").disabled) return;
+  importedScore = restoreScore();
+  wadPicker.value = "";
+  musicChoice.textContent = importedScore ? selected : "";
+});
+wadPicker.onchange = async () => {
+  const file = wadPicker.files[0];
+  if (!file) return;
   $("start").disabled = true;
   wadPicker.disabled = $("clear-wad").disabled = true;
   try {
     importedScore = wadMusic.read(await file.arrayBuffer());
-    musicChoice.textContent = "At Doomâ€™s Gate selected.";
+    musicChoice.textContent = rememberScore(importedScore) ? selected :
+      "At Doom’s Gate selected. Tab storage is unavailable, so select it again when switching editions.";
   } catch (error) {
-    musicChoice.textContent = error.message + " Breach Current III will play.";
+    musicChoice.textContent = error.message + (importedScore ?
+      " Your previous music selection is still active." : " Breach Current III will play.");
     wadPicker.value = "";
   } finally {
     $("start").disabled = false;
@@ -78,7 +116,10 @@ wadPicker.onchange = async () => {
 };
 $("clear-wad").onclick = () => {
   wadPicker.value = "";
-  wadPicker.onchange();
+  importedScore = null;
+  const cleared = rememberScore(null);
+  musicChoice.textContent = cleared ? "Breach Current III selected." :
+    "Breach Current III selected for this page. Tab storage is unavailable.";
 };
 
 $("start").onclick=async()=>{
