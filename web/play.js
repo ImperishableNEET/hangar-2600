@@ -53,8 +53,37 @@ function frame(now){
   }
   requestAnimationFrame(frame);
 }
+const wadPicker = $("wad-file");
+const musicChoice = $("music-choice");
+let importedScore = null;
+wadPicker.onchange = async () => {
+  importedScore = null;
+  const file = wadPicker.files[0];
+  if (!file) {
+    musicChoice.textContent = "";
+    return;
+  }
+  $("start").disabled = true;
+  wadPicker.disabled = $("clear-wad").disabled = true;
+  try {
+    importedScore = wadMusic.read(await file.arrayBuffer());
+    musicChoice.textContent = "At Doomâ€™s Gate selected.";
+  } catch (error) {
+    musicChoice.textContent = error.message + " Breach Current III will play.";
+    wadPicker.value = "";
+  } finally {
+    $("start").disabled = false;
+    wadPicker.disabled = $("clear-wad").disabled = false;
+  }
+};
+$("clear-wad").onclick = () => {
+  wadPicker.value = "";
+  wadPicker.onchange();
+};
+
 $("start").onclick=async()=>{
-  const btn=$("start");$("film").pause();$("status").textContent="";btn.disabled=true;btn.textContent="Loading cartridge…";
+  const btn=$("start");$("film").pause();$("status").textContent="";btn.disabled=true;btn.textContent="Loading cartridgeÃ¢â‚¬Â¦";
+  $("music-options").hidden=true;
   try{
     audio=new AudioContext();await audio.resume();
     const response=await fetch($("rom").getAttribute("href"));
@@ -62,15 +91,17 @@ $("start").onclick=async()=>{
     const bytes=new Uint8Array(await response.arrayBuffer());
     core=await Stella();
     if(bytes.length!==+canvas.dataset.size)throw Error("Wrong cartridge size");
+    if(importedScore) await wadMusic.apply(bytes, importedScore);
     core.HEAPU8.set(bytes,core._cartridge());
     rate=core._boot(bytes.length);
     if(!rate)throw Error("Cartridge failed to boot");
     $("cover").hidden=true;canvas.hidden=false;$("tools").hidden=false;$("pad").hidden=false;
     canvas.focus({preventScroll:true});requestAnimationFrame(frame);
   }catch(e){
-    console.error(typeof e==="number"?core.getExceptionMessage(e):e);audio?.close();core=null;
+    console.error(typeof e==="number"?core?.getExceptionMessage(e):e);audio?.close();core=null;
+    $("music-options").hidden=false;
     btn.disabled=false;btn.textContent="Retry";
-    $("status").textContent="Could not load the emulator. Try reloading this page or download the ROM below.";
+    $("status").textContent=e instanceof Error ? e.message : "Could not start. Clear the WAD selection or reload this page.";
   }
 };
 $("pause").onclick=()=>pause(!paused);
