@@ -24,7 +24,7 @@ Hangar 2600 is an experimental raycaster and **Doom E1M1 Demake**. Three cartrid
 
 **DPC** fits the route into 10 KiB using the data fetchers of a 1984 cartridge design. The view changes across 44 cells, with 16 strips and 64 headings. The renderer adjusts wall height toward the edges of the screen.
 
-**FX** uses a cartridge ARM7TDMI to walk the BSP tree during play. It draws 40 columns across 96 logical rows and doubles the turning resolution to 128 headings. Doorways clip enemy sprites and block shots aimed through a post. The renderer reuses the BSP projection while the camera is still.
+**FX** uses a cartridge ARM7TDMI to walk the BSP tree during play. It draws 40 columns across 96 logical rows and doubles the turning resolution to 128 headings. Doorways clip enemy sprites and block shots aimed through a post. The renderer reuses the BSP projection while the camera is still. Prepacked lettering and faster floor sampling cut peak ARM instructions by 11.4% on the attract route.
 
 ## Play
 
@@ -46,7 +46,7 @@ Install `py65` and run the builder from the corresponding source directory. Each
 
 FX also needs an ARM-capable LLVM toolchain. Captures need Pillow, FFmpeg and the Stella libretro DLL specified by `STELLA_CORE`. Run `python capture.py` in an edition directory to refresh its movie in [media/](media/).
 
-[Stella replay results](benchmarks/README.md) cover emulator behavior. Physical cartridge timing remains unverified, particularly ARM execution time on FX.
+[Stella replay results](benchmarks/README.md) include [FX timing tests](benchmarks/README.md#fx-cycle-aware-tests). With ARM cycles enabled, both tested clock profiles held 262 scanlines per frame. Physical cartridge timing remains unverified.
 
 Serve the repository root with `python -m http.server 8000 --bind 127.0.0.1` and choose [Stock](http://127.0.0.1:8000/), [DPC](http://127.0.0.1:8000/?edition=dpc) or [FX](http://127.0.0.1:8000/?edition=fx) for local play.
 

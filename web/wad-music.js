@@ -8,8 +8,8 @@ const wadMusic = (() => {
              0x78800, 0x78d00, 0x78e40],
     10240: ["dd3a93a758d71fa0e1ac21e587489f8f2ceec7a08c2846b9b1f28d775f17ec6f",
             0x1800, 0x100],
-    32768: ["91d3cbba2b51c5fefc9efe2aa296d77c97d23d3882380688e289d67918b5bb15",
-            0x75d4, 0x7a04]
+    32768: ["9eafbfa07a5fb2c36589277ddea052a243eff9ac2b13b3a61a01986ecc62301f",
+            0x7602, 0x7a32]
   };
 
   function read(buffer) {

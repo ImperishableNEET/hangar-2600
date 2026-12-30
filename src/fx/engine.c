@@ -33,28 +33,26 @@ static void dot(int x, int y) {
   if ((unsigned)x < 40 && (unsigned)y < 96)
     DS(plane[x], y) |= bits[x];
 }
-static int advance(char c) {
-  return c == 'M' || c == 'N' ? 5 : c == 'I' ? 2 : c == ' ' ? 3 : 4;
-}
-static void text(int x, int y, const char *str, int ink, int scale) {
-  if (x < 0) {
-    int width = -1;
-    for (const char *p = str; *p; ++p) width += advance(*p);
-    x = (41 - width) >> 1;
+__attribute__((noinline)) static void number(int x, int y, int value, int ink) {
+  const u8 *glyph = digits + value * 5;
+  for (int row = 0; row < 5; row++) {
+    DS(3, y + row) = ink;
+    for (int bit = 0; bit < 3; bit++)
+      if (glyph[row] & (8 >> bit)) dot(x + bit, y + row);
   }
-  for (int i = 0; i < 5 * scale; i++) DS(3, y+i) = ink;
-  while (*str) {
-    char c = *str++;
-    const u8 *p = glyph + (c == '_' ? 0 : c - 32) * 5;
-    for (int i = 0; i < 5; i++) {
-      int row = c == 'I' ? 8 : c == '_' ? (i == 4 ? 14 : 0) : p[i];
-      for (int b = 0; b < 4; b++)
-        if (row & (8 >> b))
-          for (int k = 0; k < scale; k++) dot(x + b, y + i * scale + k);
+}
+// Expand the prepacked screen rows directly into the six TIA streams.
+__attribute__((noinline)) static void staticLine(int y, int offset, int rows, int scale, int ink) {
+  const u8 *art = screenArt + offset;
+  for (int row = 0; row < rows; row++, art += 6) {
+    for (int i = 0; i < scale; i++, y++) {
+      DS(0,y) = art[0]; DS(1,y) = art[1]; DS(2,y) = art[2];
+      DS(7,y) = art[3]; DS(8,y) = art[4]; DS(9,y) = art[5];
+      DS(3,y) = ink;
     }
-    x += advance(c);
   }
 }
+
 // Front-to-back BSP traversal. Clip near-plane crossings before projecting.
 // Perspective-correct reciprocal depth is linear across a screen span.
 static void visit(int n) {
@@ -167,6 +165,42 @@ static void portal(int planeX, int lo, int hi) {
     }
   }
 }
+__attribute__((noinline)) static void floorColumn(volatile u8 *col, int bit, int x,
+                                                  int start, int carpet) {
+  int dx = view.c + ((view.s * (19 - x) * 38) >> 10);
+  int dy = view.s + ((view.c * (x - 19) * 38) >> 10);
+  if (carpet) {
+    // The carpet is a rectangle. Both coordinates vary monotonically
+    // along the ray. Reject whole columns before sampling the boundary.
+    int near = recip[(82 + (start & 1) - 40) * 8], far = recip[(start - 40) * 8];
+    int ax = g.x + ((dx * near) >> 16), bx = g.x + ((dx * far) >> 16);
+    int ay = g.y + ((dy * near) >> 16), by = g.y + ((dy * far) >> 16);
+    if (MAX(ax, bx) < 69 || MIN(ax, bx) >= 124 ||
+        MAX(ay, by) < 76 || MIN(ay, by) >= 109) {
+      span(col, bit, start, 84, 0);
+      return;
+    }
+    if (MIN(ax, bx) >= 69 && MAX(ax, bx) < 124 &&
+        MIN(ay, by) >= 76 && MAX(ay, by) < 109) return;
+    for (int y = start; y < 84; y += 2) {
+      int range = recip[(y - 40) * 8];
+      int wx = g.x + ((dx * range) >> 16), wy = g.y + ((dy * range) >> 16);
+      if ((unsigned)(wx - 69) >= 55 || (unsigned)(wy - 76) >= 33) {
+        col[y] |= bit;
+        if (y < 83) col[y + 1] |= bit;
+      }
+    }
+  } else {
+    for (int y = start; y < 84; y += 2) {
+      int range = recip[(y - 40) * 8];
+      int wx = g.x + ((dx * range) >> 16), wy = g.y + ((dy * range) >> 16);
+      if (!toxic(wx, wy)) {
+        col[y] |= bit;
+        if (y < 83) col[y + 1] |= bit;
+      }
+    }
+  }
+}
 static void draw(int first, int last) {
   if (!first) {
     // The BSP is static. Reuse its depth and material columns while
@@ -236,20 +270,8 @@ static void draw(int first, int last) {
       }
       continue;
     }
-    if (!pool && !carpet)
-      continue;
-    int dx = view.c + ((view.s * (19 - x) * 38) >> 10);
-    int dy = view.s + ((view.c * (x - 19) * 38) >> 10);
-    for (int y = MAX(55, bottom); y < 84; y += 2) {
-      int range = recip[(y - 40) * 8];
-      int wx = g.x + ((dx * range) >> 16), wy = g.y + ((dy * range) >> 16);
-      if (pool ? !toxic(wx, wy)
-               : !(wx >= 69 && wx < 124 && wy >= 76 && wy <= 108)) {
-        col[y] |= bit;
-        if (y < 83)
-          col[y + 1] |= bit;
-      }
-    }
+    if ((pool || carpet) && bottom < 84)
+      floorColumn(col, bit, x, MAX(55, bottom), carpet);
   }
 }
 #include "game.h"
@@ -313,26 +335,24 @@ void tick(void) {
     start(0);
   int key = DATA[1] & 240, fire = !(DATA[2] & 128);
   if (g.mode == 0) {
-    text(-1, 5, "HANGAR", 0x38, 3);
-    text(-1, 22, "2600 FX", 0x2e, 3);
+    staticLine(5, ART_HANGAR, 5, 3, 0x38);
+    staticLine(22, ART_2600_FX, 5, 3, 0x2e);
     // Sprite starts three color clocks in. Leave air before the p.
     static const u8 initial[] = {128,128,180,170,170,170,170,0,0};
     DS(18,0) = 3;
+    staticLine(42, ART_CREDIT, 9, 2, 0x9c);
     for (int i=0; i<18; ++i) {
-      int y=42+i, r=i>>1;
-      DS(5,y)=initial[r];
-      DS(10,y-1)=DS(3,y)=0x9c;
-      for(int x=0;x<34;x++)
-        if(credit[r*5+((x+6)>>3)] & (128>>((x+6)&7))) dot(5+x,y);
+      DS(5,42+i) = initial[i>>1];
+      DS(10,41+i) = 0x9c;
     }
-    text(-1, 61, "NEET", 0x9c, 2);
+    staticLine(61, ART_NEET, 5, 2, 0x9c);
     for (int x = 4; x < 36; x++) {
       dot(x, 2);
       dot(x, 39);
     }
     DS(3, 2) = DS(3, 39) = 0x44;
     if (!(g.time & 32))
-      text(-1, 74, "PRESS FIRE", 0x2c, 2);
+      staticLine(74, ART_PRESS_FIRE, 5, 2, 0x2c);
     if (fire)
       start(1);
     else if (g.time > 200)
@@ -363,29 +383,27 @@ void tick(void) {
     return;
   } else {
     int won = g.mode == 3;
-    text(-1, 5, won ? "HANGAR" : "GAME", won ? 0x28 : 0x48, 1);
-    text(-1, 13, won ? "FINISHED" : "OVER", 0x48, 1);
+    staticLine(5, won ? ART_HANGAR : ART_GAME, 5, 1, won ? 0x28 : 0x48);
+    staticLine(13, won ? ART_FINISHED : ART_OVER, 5, 1, 0x48);
     // Use repeated subtraction to avoid pulling division helpers into the cart.
     volatile int ticks = MIN(59999, g.time);
     char clock[] = "000";
     while (ticks >= 6000) { ticks -= 6000; clock[0]++; }
     while (ticks >= 600) { ticks -= 600; clock[1]++; }
     while (ticks >= 60) { ticks -= 60; clock[2]++; }
-    text(2, 25, "TIME", 8, 1);
-    text(28 + (clock[0] == '0' ? 4 : 0), 25, clock + (clock[0] == '0'), 8, 1);
-    char digit[] = "0";
-    text(2, 34, "KILLS", 8, 1);
-    digit[0] = '0' + g.kills;
-    text(36, 34, digit, 8, 1);
-    text(2, 43, "ARMOR", 8, 1);
-    digit[0] = '0' + g.armor;
-    text(36, 43, digit, 8, 1);
+    staticLine(25, ART_TIME, 5, 1, 8);
+    for (int i = clock[0] == '0'; i < 3; i++)
+      number(28 + 4*i, 25, clock[i] - '0', 8);
+    staticLine(34, ART_KILLS, 5, 1, 8);
+    number(36, 34, g.kills, 8);
+    staticLine(43, ART_ARMOR, 5, 1, 8);
+    number(36, 43, g.armor, 8);
     if (won) {
-      text(-1, 55, "ENTERING", 8, 1);
-      text(-1, 63, "NUCLEAR", 0x28, 1);
-      text(-1, 70, "PLANT", 0x28, 1);
+      staticLine(55, ART_ENTERING, 5, 1, 8);
+      staticLine(63, ART_NUCLEAR, 5, 1, 0x28);
+      staticLine(70, ART_PLANT, 5, 1, 0x28);
     }
-    if (!(g.resultTicks++ & 32)) text(-1, 84, "PRESS FIRE", 0x86, 1);
+    if (!(g.resultTicks++ & 32)) staticLine(84, ART_PRESS_FIRE, 5, 1, 0x86);
     if (fire && !g.pressed)
       start(0);
     g.pressed = fire;

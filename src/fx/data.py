@@ -142,11 +142,7 @@ with open("world.h", "w") as f:
         ]
     ):
         font[str(i)] = [int(x) * 2 for x in rows]
-    f.write(
-        array(
-            "glyph", [v for i in range(32, 91) for v in font.get(chr(i), [0] * 5)], "u8"
-        )
-    )
+    f.write(array("digits", [v for i in range(10) for v in font[str(i)]], "u8"))
 
 
     # Mixed case credit. P0 draws Im at twice the playfield resolution.
@@ -164,4 +160,29 @@ with open("world.h", "w") as f:
         assert len(row) == 34
         credit.append(int(row[:2],2))
         credit.extend(int(row[i:i+8],2) for i in range(2,34,8))
-    f.write(array("credit", credit, "u8"))
+    # Pack static title and results art in TIA stream order. The player sprite draws
+    # the first two letters of the credit separately.
+    title = []
+    bit_order = [16,32,64,128,128,64,32,16,8,4,2,1,1,2,4,8,16,32,64,128]
+    for label in ("HANGAR", "2600 FX", "NEET", "PRESS FIRE", "",
+                  "GAME", "FINISHED", "OVER", "TIME", "KILLS", "ARMOR",
+                  "ENTERING", "NUCLEAR", "PLANT"):
+        name = label.replace(" ", "_") or "CREDIT"
+        f.write(f"#define ART_{name} {len(title)}\n")
+        advance = [5 if c in "MN" else 2 if c == "I" else 3 if c == " " else 4
+                   for c in label]
+        for row in range(5 if label else 9):
+            columns = [0] * 40
+            x = 2 if label in ("TIME", "KILLS", "ARMOR") else (42 - sum(advance)) // 2
+            for c, width in zip(label, advance):
+                glyph = 8 if c == "I" else font[c][row]
+                for b in range(4):
+                    if glyph & (8 >> b):
+                        columns[x+b] = 1
+                x += width
+            if not label:
+                for x in range(34):
+                    columns[x+5] = bool(credit[row*5+((x+6)>>3)] & (128 >> ((x+6)&7)))
+            for start, end in ((0,4), (4,12), (12,20), (20,24), (24,32), (32,40)):
+                title.append(sum(bit_order[i%20] for i in range(start,end) if columns[i]))
+    f.write(array("screenArt", title, "u8"))

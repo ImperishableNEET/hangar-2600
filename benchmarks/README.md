@@ -33,3 +33,32 @@ Run `python benchmark.py` from `src/fx` with Unicorn 2 installed to replay both 
 | Peak second call | 27,455 | 27,659 |
 
 The peak moved from frame 378 to 379 at the starting pillars. A horizontal floor pass raised the peak to 63,060 in an intermediate build, so the final build retains column-based floor sampling.
+
+
+## FX cycle-aware tests
+
+The optimized FX build uses prepacked TIA rows for static lettering, a dedicated digit renderer, and a separate floor routine. The carpet test checks the two endpoints of each visible column. A column entirely inside or outside the rectangle needs no per-sample checks. The last sample depends on scanline parity.
+
+| Attract replay, Unicorn 2.1.4 | v1.2.0 | Optimized |
+| --- | ---: | ---: |
+| Mean Thumb instruction words per frame | 30,801.6 | 23,420.9 |
+| Peak combined | 51,944 | 46,009 |
+| Peak first call | 33,387 | 23,880 |
+| Peak second call | 27,659 | 24,088 |
+
+The newer peak occurs at frame 1,467, pose (90, 88), heading 0. A separate Thumbulator sweep tested 178 open cell centers at all 128 headings, with the gate open and the appropriate encounter active. Peak combined instructions fell from 53,376 to 48,592 across 22,784 poses. The sweep samples camera positions and does not cover all possible gameplay states.
+
+### Console timing
+
+Run `python benchmarks/fx_timing.py` on Windows with Python 3.11, Pillow and MinGW GCC 13.2 on PATH. The script builds a temporary core from the included source and runs both routes at both clock settings. The `--core` option reuses an already instrumented DLL.
+
+The local test used Stella 8.0_pre build 8005 from the included source archive. It enabled Thumbulator cycle counting and charged each CDFJ+ call to the 6507 via CartridgeARM::updateCycles, with MAM mode 2 and the developer cycle factor of 1.05. The two profiles were LPC2101–3 at 70 MHz and LPC2104–6 at 60 MHz. Both ran the attract route and the manual exit check with 3,159 complete frames per run, all at 262 scanlines. The manual replay matched all 3,159 video frame hashes from the previous ROM.
+
+| Model | Peak ARM cost in 6507 cycles, overscan / blanking | Minimum remaining 6507 cycles at first INTIM read, overscan / blanking |
+| --- | ---: | ---: |
+| 70 MHz | 867 / 848 | 1,464 / 1,394 |
+| 60 MHz | 960 / 940 | 1,372 / 1,318 |
+
+The first timer covers overscan and the second covers vertical blanking. The margins use the actual first INTIM poll after the 6507 setup work, measured relative to the TIM64T write. No timer underflow was observed. The 70 MHz Stella attract peak fell from 51,934 to 46,046 instructions. The separate Unicorn harness starts its inputs directly at the ARM entry point, so its counts differ slightly from the full console trace.
+
+NTSC at 1,193,181.67 cycles per second and 76 cycles per line gives about 59.92 frames per second at 262 lines. This is a timing estimate for an unmodified NTSC console with a compatible 32 KiB CDFJ+ cartridge. Physical testing remains outstanding.

@@ -136,7 +136,7 @@ work = TemporaryDirectory()
 silent = Path(work.name) / "picture.mp4"
 wav = Path(work.name) / "tia.wav"
 ff = ["ffmpeg", "-hide_banner", "-loglevel", "error", "-y"]
-enc = None if "manual" in sys.argv else subprocess.Popen(
+enc = None if "manual" in sys.argv or "--timing" in sys.argv else subprocess.Popen(
     ff
     + [
         "-f",
@@ -204,7 +204,7 @@ for frame in range(3160):
     if frame == 3000:
         print("Final position, heading, kills, health, mode, gate", list(ram[16:23]))
         assert ram[19] == 4 and ram[20] > 0 and ram[21] == 3
-    if manual:
+    if enc is None:
         continue
     screen = (
         last.resize((640, 480), Image.Resampling.NEAREST)
@@ -216,7 +216,7 @@ for frame in range(3160):
     enc.stdin.write(screen.tobytes())
 print("Complete frames", counts)
 assert counts == {262: 3159}
-if manual:
+if enc is None:
     core.retro_unload_game()
     core.retro_deinit()
     sys.exit(0)

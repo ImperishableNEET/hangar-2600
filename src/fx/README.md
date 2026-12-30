@@ -34,7 +34,7 @@ The build imports the included ../shared/hangar.py for the map, attract controls
 
 The capture script uses Pillow, FFmpeg and the Stella 8.0_pre libretro core. Set STELLA_CORE to the DLL path. Run python capture.py manual for a joystick-input replay or python capture.py to record attract mode. Run `python capture.py manual --exit-check` to verify that firing away from the plate leaves the game running and turning back allows the exit. The timing probe uses this core's serialization layout.
 
-Both runs recorded 3,159 complete frames at 262 scanlines each and reached the exit with four kills and two health. Stella's default ARM timing omits processor execution cost. Physical cartridge timing and compatibility still need verification.
+Both runs recorded 3,159 complete frames at 262 scanlines each and reached the exit with four kills and two health. A separate cycle-counting Stella build also passed the attract and joystick replays at 70 MHz and 60 MHz. See the [timing results](../../benchmarks/README.md#fx-cycle-aware-tests) for the model and its limits. Physical cartridge timing and compatibility still need verification.
 
 CDFJ+ driver v48 fragments come from the [Gamax Software template](https://github.com/Aganarr/CDFJplus-template/tree/4823c5842d8d6c902fee981e5790b80099afb247).
 

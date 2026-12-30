@@ -58,13 +58,10 @@ static void weapon(int moving) {
   }
   for (int y = 84; y < 96; y++)
     DS(4, y) = (y == 84 || y == 95) ? 8 : 2;
-  char label[] = "0 0";
-  label[0] += g.hp;
-  label[2] += g.ammo;
-  text(2, 87, label, 0x4a, 1);
-  label[0] = '0' + g.armor;
-  label[2] = '0' + g.kills;
-  text(26, 87, label, 0x4a, 1);
+  number(2, 87, g.hp, 0x4a);
+  number(9, 87, g.ammo, 0x4a);
+  number(26, 87, g.armor, 0x4a);
+  number(33, 87, g.kills, 0x4a);
 }
 static void damage(void) {
   if (!g.hit && g.hp) {
