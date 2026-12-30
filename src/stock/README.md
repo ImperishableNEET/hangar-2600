@@ -43,7 +43,7 @@ Stella verified **262 scanlines per complete NTSC frame** on the title screen, t
 <details>
 <summary>ROM layout and capture comparisons</summary>
 
-The views use 472,320 bytes of ROM, including 414,720 bytes of wall masks. Each 41-byte view stores three upper bands, six masks for the lower bands and shading, and five bytes of floor and object data. At the slime crossing, the six masks hold floor samples instead. Banks 1–240 each hold 48 views. Shared graphics live in their own bank. The cartridge uses no coprocessor or extra RAM.
+The 11,520 logical views total 472,320 bytes, including 414,720 bytes of wall masks. Deduplication and overlapping adjacent records reduce the physical view data to 443,434 bytes. Pointers keep their original high byte, and the packer limits page crossings for each record. Each 41-byte view stores three upper bands, six masks for the lower bands and shading, and five bytes of floor and object data. At the slime crossing, the six masks hold floor samples instead. Banks 1–240 each hold 48 views. Shared graphics live in their own bank. The cartridge uses no coprocessor or extra RAM.
 
 [Earlier screenshots](../../media/stock/before) &middot; [Earlier wall-depth comparison, close](../../media/stock/close-wall.png) and [far](../../media/stock/far-wall.png)
 

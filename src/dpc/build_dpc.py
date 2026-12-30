@@ -93,13 +93,14 @@ distance_edges = sorted(wall_bands + tuple(t / edge_scale for t in wall_bands))
 
 # The ray kernel transposes the three-bit count into bitplanes A, B, C.
 # Inner rays use the even thresholds. Outer rays also use the odd ones.
+# Keep the odd threshold bit for five columns at each edge (3.5 to 7.5 steps).
 # Decode eight columns at a time, preserving the side and floor bitplanes.
 asm(0xFF5B, """
     lda $92
-    and #$f0
+    and #$f8
     sta $92
     lda $9a
-    and #$0f
+    and #$1f
     sta $9a
     ldx #8
 decode:

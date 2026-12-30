@@ -62,3 +62,34 @@ The local test used Stella 8.0_pre build 8005 from the included source archive. 
 The first timer covers overscan and the second covers vertical blanking. The margins use the actual first INTIM poll after the 6507 setup work, measured relative to the TIM64T write. No timer underflow was observed. The 70 MHz Stella attract peak fell from 51,934 to 46,046 instructions. The separate Unicorn harness starts its inputs directly at the ARM entry point, so its counts differ slightly from the full console trace.
 
 NTSC at 1,193,181.67 cycles per second and 76 cycles per line gives about 59.92 frames per second at 262 lines. This is a timing estimate for an unmodified NTSC console with a compatible 32 KiB CDFJ+ cartridge. Physical testing remains outstanding.
+
+
+## View packing, DPC projection and FX portal cache
+
+Comparison against v1.2.1 (5c53d82). These changes keep the three cartridge sizes fixed.
+
+- **Stock** stores 443,434 bytes of view data instead of 447,761. A bounded subset search overlaps record ends within the same bank and high-byte group, saving another 4,327 bytes. Every one of the 11,520 decoded records matched the old ROM. The savings are distributed across the banks.
+- **DPC** widens the outer correction from four columns on each side to five. A py65 run of the actual decoder from $F093 to $F0EF took 1,535 cycles for each of 2,816 views, before and after. Against the forward-distance reference, the total number of incorrect height bands fell from 1,350 to 1,250 out of 45,056. The worst view improved from eight errors to six. Of the 2,816 views, 277 improved, 206 got worse and 2,333 tied.
+- **FX** caches up to 80 projected spans from two doorways. An empty span is skipped, including lintels whose endpoint falls above the screen. The nearest depth for actor clipping is retained separately. A direct cartridge comparison matched every gameplay state and output stream over 16,384 transition frames at 16 positions and 128 headings, including repeated poses, fire and turns.
+
+![FX instruction counts over the attract replay](fx-doorway-cost.png)
+
+| FX, direct Thumbulator replay | v1.2.1 | Doorway cache |
+| --- | ---: | ---: |
+| Mean instructions, all 3,160 frames | 23,420.9 | 22,429.0 |
+| Mean, 1,243 still gameplay frames in doorway range | 24,203.2 | 21,670.7 |
+| Mean, 436 moving or turning gameplay frames | 32,800.2 | 32,877.0 |
+| Peak, frame 1,467 | 46,009 | 46,201 |
+| Peak, 22,784-pose sweep | 48,592 | 48,609 |
+
+The stationary subset uses unchanged position and heading between consecutive gameplay frames and a world x coordinate between 63 and 178, exclusive. The cache improves the average while adding a small cost on moving frames. The worst pose in the sweep remains (220, 108), heading 136.
+
+
+The full Stella console trace includes the 6507 setup and charges the ARM work to the console. The attract peak rose from 46,046 to 46,238 instructions. At 70 MHz the shortest margins at the overscan and vertical-blank timer polls were 1,469 and 1,394 console cycles. At 60 MHz they were 1,375 and 1,318. Both clock profiles completed the attract and manual exit-check routes with all 3,159 complete frames at 262 scanlines. These are emulator results.
+
+
+### Frame comparison
+
+The full Stella suite compared these builds against v1.2.1. Stock matched every RGB frame in the attract, manual and stress routes (41,112 frames). The only RAM difference was the view pointer's low byte. FX matched all 12,636 RGB frames across both routes and clock settings. Its RAM differences were confined to offsets 16–22 during the initial title sequence, before the gameplay traces matched.
+
+DPC passed the attract, manual and stress routes, all 64 headings, death and restart. The corrected projection changed 276 attract frames, 276 manual frames and 814 stress frames out of 2,289 per run. The updated guard and crossing screenshots show changes within the two corrected screen columns.

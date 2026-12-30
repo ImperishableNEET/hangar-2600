@@ -21,6 +21,9 @@ typedef struct {
   short depth[40];
   u8 material[40];
   u8 doorDepth[40], doorTop[40], doorEnd[40];
+  // Each of the two portals can contribute a span in every column.
+  int portalCount;
+  struct { u8 x, top, end; } portals[2 * 40];
 } View;
 #define view (*(View *)0x40001900)
 static const u8 plane[40] = {0, 0, 0, 0, 1, 1, 1, 1, 1, 1, 1, 1, 2, 2,
@@ -158,6 +161,15 @@ static void portal(int planeX, int lo, int hi) {
     int stop = nearPost ? MIN(81, 40 + h) : 40 - h;
     int top = MAX(0, 40 - 2 * h);
     span(&DS(plane[x], 0), bits[x], top, stop, 0);
+    // Replay both layers, even when the nearer one hides an actor.
+    // Close lintels may end above the screen. Never wrap a negative
+    // end into the unsigned replay buffer. Preserve actor clipping below.
+    if (stop > top) {
+      int i = view.portalCount++;
+      view.portals[i].x = x;
+      view.portals[i].top = top;
+      view.portals[i].end = stop;
+    }
     if (!view.doorDepth[x] || d < view.doorDepth[x]) {
       view.doorDepth[x] = d;
       view.doorTop[x] = top;
@@ -214,8 +226,8 @@ static void draw(int first, int last) {
       view.remaining = 40;
       for (int i = 0; i < 40; i++) view.depth[i] = 0;
       visit(0);
+      view.portalCount = -1; // Rebuild in the second call, after wall drawing.
     }
-    for (int i = 0; i < 40; i++) view.doorDepth[i] = 0;
   }
   int stairs = g.y < 73, dark = g.y >= 120 && g.x > 210,
       pool = g.x >= 166 && !dark;
@@ -304,10 +316,19 @@ void tick(void) {
     if (!DATA[5])
       return;
     draw(13, 40);
-    if (g.x > 63 && g.x < 135)
-      portal(135, 70, 114);
-    if (g.x > 107 && g.x < 178)
-      portal(178, 89, 120);
+    if (view.portalCount < 0) {
+      view.portalCount = 0;
+      for (int x = 0; x < 40; x++) view.doorDepth[x] = 0;
+      if (g.x > 63 && g.x < 135)
+        portal(135, 70, 114);
+      if (g.x > 107 && g.x < 178)
+        portal(178, 89, 120);
+    } else {
+      for (int i = 0; i < view.portalCount; i++) {
+        int x = view.portals[i].x;
+        span(&DS(plane[x], 0), bits[x], view.portals[i].top, view.portals[i].end, 0);
+      }
+    }
     play(DATA[6], DATA[7]);
     sound();
     DS(22, 0) = g.kills;

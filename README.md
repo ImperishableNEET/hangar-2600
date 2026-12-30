@@ -20,11 +20,13 @@ Hangar 2600 is an experimental raycaster and **Doom E1M1 Demake**. Three cartrid
 | [Watch Stock](https://imperishableneet.github.io/hangar-2600/#video-heading) | [Watch DPC](https://imperishableneet.github.io/hangar-2600/?edition=dpc#video-heading) | [Watch FX](https://imperishableneet.github.io/hangar-2600/?edition=fx#video-heading) |
 | [512 KiB 3F ROM](release/Hangar-2600.3f) | [10 KiB DPC ROM](release/Hangar-DPC.dpc) | [32 KiB CDFJ+ ROM](release/Hangar-FX.cdf) |
 
-**Stock** stores 11,520 precomputed views in a bank-switched cartridge. The 6507 draws 32 strips with 64 headings and uses no extra RAM or coprocessor. Nearby wall seams follow the map, and identical views share ROM records.
+**Stock** stores 11,520 precomputed views in a bank-switched cartridge. The 6507 draws 32 strips with 64 headings and uses no extra RAM or coprocessor. Nearby wall seams follow the map. Shared and overlapping records store all 11,520 views in 443,434 bytes.
 
-**DPC** fits the route into 10 KiB using the data fetchers of a 1984 cartridge design. The view changes across 44 cells, with 16 strips and 64 headings. The renderer adjusts wall height toward the edges of the screen.
+**DPC** fits the route into 10 KiB using the data fetchers of a 1984 cartridge design. The view changes across 44 cells, with 16 strips and 64 headings. The outer five columns on each side use a perspective correction. The worst view now has six incorrect height bands, down from eight.
 
-**FX** uses a cartridge ARM7TDMI to walk the BSP tree during play. It draws 40 columns across 96 logical rows and doubles the turning resolution to 128 headings. Doorways clip enemy sprites and block shots aimed through a post. The renderer reuses the BSP projection while the camera is still. Prepacked lettering and faster floor sampling cut peak ARM instructions by 11.4% on the attract route.
+**FX** uses a cartridge ARM7TDMI to walk the BSP tree during play. It draws 40 columns across 96 logical rows and doubles the turning resolution to 128 headings. Doorways clip enemy sprites and block shots aimed through a post. The renderer reuses the BSP projection while the camera is still. The doorway cache reduces average ARM work by 4.2% on the attract route. The peak rose by 0.4%, with all timing checks passing.
+
+[Latest performance comparison](benchmarks/README.md#view-packing-dpc-projection-and-fx-portal-cache) · [FX frame-by-frame chart](benchmarks/fx-doorway-cost.png)
 
 ## Play
 

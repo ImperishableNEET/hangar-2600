@@ -4,12 +4,12 @@ const wadMusic = (() => {
   // ROM layouts for the current cartridge builds. Check the digest before
   // writing table data, since later builds may move these tables.
   const layouts = {
-    524288: ["9e01effab931bb5f850fa0af6765789ecfcc783f342c21b8eefb1c608031ea0a",
+    524288: ["2272d7aad34c3d7e261cfdb07862b5e5a4e8b6b25235cce347e60f8ca92bacea",
              0x78800, 0x78d00, 0x78e40],
-    10240: ["dd3a93a758d71fa0e1ac21e587489f8f2ceec7a08c2846b9b1f28d775f17ec6f",
+    10240: ["f22e8fc29452a823e0ccab009710f93e92deeb5a3acff4487196e9f10a7f9671",
             0x1800, 0x100],
-    32768: ["9eafbfa07a5fb2c36589277ddea052a243eff9ac2b13b3a61a01986ecc62301f",
-            0x7602, 0x7a32]
+    32768: ["e2211c468e5a4e8ae17041cf3370f5dfd87a782fb13e3ebf72f528f655e1abe5",
+            0x76ea, 0x7b1a]
   };
 
   function read(buffer) {

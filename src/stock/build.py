@@ -2764,6 +2764,44 @@ def scene_bank(shared,bank_id):
     return scene
 
 
+def pack_views(records, first):
+    """Shortest overlap chain within one fixed high-byte group (at most seven)."""
+    slots = {}
+    for i, record in enumerate(records):
+        slots.setdefault(bytes(record), first + i * 41)
+    views = list(slots)
+    n = len(views)
+    assert 1 <= n <= 7
+    overlap = [[next(k for k in range(40, -1, -1) if a.endswith(b[:k]))
+                for b in views] for a in views]
+
+    # The shortest prefix for a subset ending in i dominates longer prefixes.
+    # Only the final packet can cross a page. Keep its indexed loads within
+    # the crossing cost of that same packet in the old deduplicated layout.
+    best = {(1 << i, i): views[i] for i in range(n)}
+    full = (1 << n) - 1
+    for mask in range(1, full):
+        for i in range(n):
+            prefix = best.get((mask, i))
+            if prefix is None:
+                continue
+            for j, record in enumerate(views):
+                bit = 1 << j
+                if mask & bit:
+                    continue
+                start = first + len(prefix) - overlap[i][j]
+                if start > max(215, slots[record]):
+                    continue
+                key = mask | bit, j
+                candidate = prefix + record[overlap[i][j]:]
+                if key not in best or len(candidate) < len(best[key]):
+                    best[key] = candidate
+    packed = min((best[full, i] for i in range(n) if (full, i) in best), key=len)
+    lows = [first + packed.index(record) for record in records]
+    assert all(low <= max(215, slots[bytes(record)]) for low, record in zip(lows, records))
+    return packed, lows, n * 41
+
+
 def build():
     walls = list(room_walls())
     walls.extend((((13.75,3.73),(14.48,3.73),4),((13.75,4.34),(13.75,3.73),4)))
@@ -2939,24 +2977,27 @@ def build():
     assert len(packets)==240*48
     # One bank fits 48 low pointers and 48 records of 41 bytes.
     # All banks share the same high pointer table in the fixed bank.
+    from itertools import groupby
+    before = after = 0
+    addresses = [0xf030+i*41 for i in range(48)]
     for page in range(240):
-        offset=(page+1)*2048
-        addresses=[0xf030+i*41 for i in range(48)]
-        # The fixed high-byte table must stay valid. Within each high-byte
-        # group, share identical records and leave unused slots unoccupied.
-        slots = {}
+        offset = (page+1)*2048
         pointers = []
-        for address, packet in zip(addresses, packets[page*48:(page+1)*48]):
-            key = (address >> 8, bytes(packet))
-            if key not in slots:
-                slots[key] = address
-                start = offset + address - 0xf000
-                rom[start:start+41] = packet
-            pointers.append(slots[key] & 255)
+        for high, group in groupby(addresses, key=lambda addr: addr >> 8):
+            starts = list(group)
+            i = page*48 + len(pointers)
+            packed, lows, old_size = pack_views(packets[i:i+len(starts)], starts[0] & 255)
+            assert len(packed) <= old_size <= 41 * len(starts)
+            start = offset + starts[0] - 0xf000
+            rom[start:start+len(packed)] = packed
+            pointers.extend(lows)
+            before += old_size
+            after += len(packed)
         rom[offset:offset+48] = bytes(pointers)
         for address, low, packet in zip(addresses, pointers, packets[page*48:(page+1)*48]):
             start = offset + (address & 0x700) + low
             assert rom[start:start+41] == packet
+    print(f"View bytes {before} -> {after}, reclaimed {before-after}")
     rom[241*2048:242*2048]=score_bank(assembler)
     interaction_audio=orb_routine(assembler,0xF3C0,INTERACTION_AUDIO)
     assert len(interaction_audio)<=32

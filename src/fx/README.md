@@ -24,7 +24,7 @@ The HUD switches to a narrower sprite for the 10-row portrait. Watch for glances
 
 The host builds a BSP by splitting the existing Hangar wall segments, and exports the tree, trigonometry and reciprocal tables, collision cells, music and demonstration inputs. The ARM7TDMI walks the tree front to back during play, clips and projects the segments and fills 40 columns with interpolated reciprocal depth. It also handles floor sampling, actor projection, gameplay, sprite data and the original Breach Current III score. No pre-rendered view packets are stored. The joystick steps through 128 headings.
 
-The renderer groups four consecutive rows into aligned 32-bit writes inside wall spans. The gate uses direct playfield masks for its two leaves.
+The renderer groups four consecutive rows into aligned 32-bit writes inside wall spans. At an unchanged camera pose it replays cached doorway spans, retaining the nearer occluder for actors. It rebuilds the cache on a change of position, heading or reset. The gate uses direct playfield masks for its two leaves.
 
 The 6507 reads the controls, calls the ARM twice per frame and drives the TIA from cartridge data streams. The 96 logical rows are doubled over 192 active scanlines. Music and effects use the two TIA voices. The cartridge supplies processing and RAM, so physical play requires compatible CDFJ+ cartridge hardware.
 
