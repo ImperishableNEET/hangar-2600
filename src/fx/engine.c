@@ -160,13 +160,17 @@ static void portal(int planeX, int lo, int hi) {
     int nearPost = across < lo + 3 || across > hi - 3;
     int stop = nearPost ? MIN(81, 40 + h) : 40 - h;
     int top = MAX(0, 40 - 2 * h);
-    span(&DS(plane[x], 0), bits[x], top, stop, 0);
+    span(&DS(plane[x], 0), bits[x], top, stop, nearPost);
+    if (!nearPost && stop > top) {
+      DS(3, stop - 1) = 0x2c;
+      if (stop > top + 1) DS(3, stop - 2) = 0x0c;
+    }
     // Replay both layers, even when the nearer one hides an actor.
     // Close lintels may end above the screen. Never wrap a negative
     // end into the unsigned replay buffer. Preserve actor clipping below.
     if (stop > top) {
       int i = view.portalCount++;
-      view.portals[i].x = x;
+      view.portals[i].x = x | (nearPost ? 64 : 0);
       view.portals[i].top = top;
       view.portals[i].end = stop;
     }
@@ -231,7 +235,7 @@ static void draw(int first, int last) {
   }
   int stairs = g.y < 73, dark = g.y >= 120 && g.x > 210,
       pool = g.x >= 166 && !dark;
-  int base = dark ? 2 : pool ? 0xc4 : stairs ? 8 : g.x > 104 ? 0x84 : 0xf4;
+  int base = dark ? 2 : pool ? 6 : stairs ? 8 : g.x > 104 ? 6 : 0xf4;
   int sky = g.x < 70 && g.angle > 22 && g.angle < 92;
   int carpet = g.x < 100 && !stairs;
   int lookingUp = g.angle >= 164 && g.angle <= 220 && g.x >= 44 && g.x < 90;
@@ -242,7 +246,7 @@ static void draw(int first, int last) {
         light = base & 0xf0;
       if (dark && ((g.time >> 3) & 5) == 0)
         light = 8;
-      DS(3, y) = y >= 55 ? (pool     ? 0x28
+      DS(3, y) = y >= 55 ? (pool     ? ((y & 7) == 0 ? 0x2e : 0x28)
                             : stairs ? ((y & 7) < 2 ? 12 : 6)
                                      : 4)
                          : light;
@@ -325,8 +329,14 @@ void tick(void) {
         portal(178, 89, 120);
     } else {
       for (int i = 0; i < view.portalCount; i++) {
-        int x = view.portals[i].x;
-        span(&DS(plane[x], 0), bits[x], view.portals[i].top, view.portals[i].end, 0);
+        int x = view.portals[i].x & 63;
+        int end = view.portals[i].end;
+        if (!(view.portals[i].x & 64)) {
+          DS(3, end - 1) = 0x2c;
+          if (end > view.portals[i].top + 1) DS(3, end - 2) = 0x0c;
+        }
+        span(&DS(plane[x], 0), bits[x], view.portals[i].top, view.portals[i].end,
+             view.portals[i].x & 64);
       }
     }
     play(DATA[6], DATA[7]);

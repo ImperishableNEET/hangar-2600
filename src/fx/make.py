@@ -168,6 +168,7 @@ run(
     "-mthumb",
     "-ffreestanding",
     "-O2",
+    "-fno-unroll-loops",
     "-c",
     "engine.c",
     "-o",

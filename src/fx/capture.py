@@ -211,8 +211,9 @@ for frame in range(3160):
         if last
         else Image.new("RGB", (640, 480))
     )
-    if frame == 3032:
-        screen.save(p / "results.png")
+    shots = {280: "hangar", 1750: "shutter", 2260: "crossing", 3032: "results"}
+    if frame in shots:
+        screen.save(p / (shots[frame] + ".png"))
     enc.stdin.write(screen.tobytes())
 print("Complete frames", counts)
 assert counts == {262: 3159}

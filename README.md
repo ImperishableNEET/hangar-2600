@@ -24,9 +24,9 @@ Hangar 2600 is an experimental raycaster and **Doom E1M1 Demake**. Three cartrid
 
 **DPC** fits the route into 10 KiB using the data fetchers of a 1984 cartridge design. The view changes across 44 cells, with 16 strips and 64 headings. The outer five columns on each side use a perspective correction. The worst view now has six incorrect height bands, down from eight.
 
-**FX** uses a cartridge ARM7TDMI to walk the BSP tree during play. It draws 40 columns across 96 logical rows and doubles the turning resolution to 128 headings. Doorways clip enemy sprites and block shots aimed through a post. The renderer reuses the BSP projection while the camera is still. The doorway cache reduces average ARM work by 4.2% on the attract route. The peak rose by 0.4%, with all timing checks passing.
+**FX** uses a cartridge ARM7TDMI to walk the BSP tree during play. It draws 40 columns across 96 logical rows and doubles the turning resolution to 128 headings. Doorways clip enemy sprites and block shots aimed through a post. The renderer reuses the BSP projection while the camera is still. The current attract run peaks at 50,200 Thumb instructions in the cycle-counting Stella model. Both the 60 MHz and 70 MHz tests held at 262 scanlines per frame.
 
-[Latest performance comparison](benchmarks/README.md#view-packing-dpc-projection-and-fx-portal-cache) · [FX frame-by-frame chart](benchmarks/fx-doorway-cost.png)
+[Current Stella timing results](benchmarks/README.md#dpc-and-fx-visual-update) · [Earlier FX doorway cache comparison](benchmarks/fx-doorway-cost.png)
 
 ## Play
 

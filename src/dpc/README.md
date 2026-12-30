@@ -20,7 +20,7 @@ The results show kills and remaining health. “Entering Nuclear Plant” teases
 
 ## Cartridge
 
-Two 4 KiB banks hold 6507 code and data. DPC fetchers stream graphics and colors from 2 KiB of display ROM. There is no ARM or cartridge RAM. The view uses 16 strips, 64 headings and precomputed panoramas for 44 walkable cells. Position advances between cells and the perspective changes at cell boundaries. The five outer columns on each side use the oblique distance correction. The decoder takes the same 1,535 cycles for every view. The route has three encounters with timed attacks. Slime is decorative. The last room has flickering light.
+Two 4 KiB banks hold 6507 code and data. DPC fetchers stream graphics and colors from 2 KiB of display ROM. There is no ARM or cartridge RAM. The view uses 16 strips, 64 headings and precomputed panoramas for 44 walkable cells. Position advances between cells and the perspective changes at cell boundaries. The five outer columns on each side use the oblique distance correction. The opening console uses a stored bearing for each of the first 16 cells and a blinking playfield light. The passage has a steel lintel with amber trim. Gray walls and gold treads frame the green slime. The route has three encounters with timed attacks. Slime is decorative. The last room has flickering light.
 
 Breach Current III uses 512 four-frame steps, with the note, waveform and articulation packed into one byte per step. Gunfire interrupts percussion on the second TIA channel. The animated HUD has a separate display routine for the narrower portrait.
 

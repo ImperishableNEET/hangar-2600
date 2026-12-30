@@ -35,9 +35,9 @@ asm(0xF090, "bit $fff8")
 asm(
     0xF093,
     """
-    lda $82
-    sec
-    sbc #7
+    jmp $f0dd
+    nop
+    nop
     and #63
     tay
     ldx #0
@@ -64,6 +64,13 @@ done:
 """,
     0,
 )
+asm(0xF0DD, """
+    sty $e8
+    lda $82
+    sec
+    sbc #7
+    jmp $f098
+""", 0)
 asm(0xF0EF, "bit $fff9", 0)
 asm(0xF0F2, "rts")
 # Each navigable square holds one cylindrical depth panorama. The
@@ -123,10 +130,34 @@ decode:
     ldx #0
     beq decode
 done:
-    jmp $f0ef
+    jmp $ffd0
 """, 0)
 
 
+# One bearing per opening cell. A blocked sightline has no console.
+def bearing(x, y):
+    dx, dy = 6.75 - (x + .5), 3.5 - (y + .5)
+    if dx <= .5:
+        return 255
+    for i in range(1, 32):
+        if grid[int(y + .5 + dy*i/32)][int(x + .5 + dx*i/32)] == "#":
+            return 255
+    return round(math.atan2(dy, dx)*32/math.pi) & 63
+
+
+put(0xF083, bytes(bearing(x,y) for x,y in cells[:16]), 0)
+asm(0xFFD0, """
+    ldx $e8
+    cpx #16
+    bcs hidden
+    lda $f083,x
+    bpl found
+hidden:
+    lda #255
+found:
+    sta $e8
+    jmp $f0ef
+""", 0)
 def sample(x, y, a):
     dx = math.cos(a)
     dy = math.sin(a)
@@ -202,13 +233,15 @@ def band(y):
     d = abs(y - 80)
     if y >= 110:
         return 4 + (y >= 121) + (y >= 135) + (y >= 150)
+    if y in (80, 81):
+        return 15
     if d < 16 and y % 4 == 0:
         return 3
     return 0 if d >= 43 else 1 if d >= 17 else 2
 
 
 for i, (wall, floor, sky) in enumerate(
-    ((0xF6, 0x82, 0x02), (0x86, 0x02, 0), (0xD4, 0xC4, 2))
+    ((0xF6, 0x82, 0x02), (0x06, 0x02, 0), (0x06, 0xC4, 2))
 ):
     fg, bg = [], []
     for y in range(192):
@@ -218,18 +251,22 @@ for i, (wall, floor, sky) in enumerate(
                 shade = wall - 4
             if y in (16, 38, 62, 97):
                 shade = wall + 2
-            if i == 1 and y in (68, 72, 84):
-                shade = {68: 0x9A, 72: 0xCA, 84: 0x46}[y]
+            if i == 1 and y in (37, 38, 39, 40):
+                shade = 0x2c if y >= 39 else 0x0c
+            if i == 0 and y in (80, 81):
+                shade = 0x2e
             fg.append(shade)
             bg.append(sky if y < 80 else 4)
         else:
             edge = y in (110, 121, 135, 150)
-            fg.append((0x28 if i == 2 else 6) + (2 if edge else 0))
+            fg.append((0x2e if edge else 0x28) if i == 2 else 6 + (2 if edge else 0))
             bg.append(
                 floor + (2 if (i == 2 and y % 13 < 2) or (i == 0 and y == 110) else 0)
             )
     display(i * 384, fg)
     display(i * 384 + 192, bg)
+# Fetcher 2 reads this face only within the console window.
+display(1152, [v for v in bytes.fromhex("ff 81 a5 a5 a5 a5 81 ff 00 00 00 81 ff") for _ in range(2)])
 enemy = bytes.fromhex("42 66 7e 5a 7e 3c db ff bd bd 7e 3c 3c 66 66 c3")
 display(1152 + 68, [b for b in enemy for _ in range(2)])
 for i in range(2):
@@ -987,6 +1024,7 @@ expand:
     sta $c0,x
     dex
     bpl expand
+    jsr $f7f2
     lda #255
     sta $a8
     sta $b8
@@ -1199,6 +1237,7 @@ actor:
 """
     + select(2, 1252)
     + """
+    jsr $fca8
     jmp gun
 armor:
     lda #99
@@ -1233,8 +1272,8 @@ color:
 """
     + select(4, 1728)
     + """
-    lda #$46
     ldx $e1
+    beq monitor_ink
     cpx #3
     bne normal
     lda #$ca
@@ -1242,14 +1281,13 @@ color:
 normal:
     cpx #2
     beq gold
-    lda $89
-    and #112
-    cmp #112
-    beq gold
     lda #$46
     bne ink
 gold:
     lda #$2e
+    bne ink
+monitor_ink:
+    lda #$9c
 ink:
     sta $06
     lda $e2
@@ -1265,6 +1303,76 @@ ink:
     rts
 """,
 )
+asm(0xFCA8, """
+    lda $e8
+    bmi done
+    sec
+    sbc $82
+    clc
+    adc #8
+    and #63
+    cmp #16
+    bcs done
+    tax
+    jmp $f471
+done:
+    rts
+""")
+asm(0xF471, """
+    lda $fbc0,x
+    sta $e2
+    lda #101
+    sta $f04a
+    jmp $f234
+""")
+# Both fetcher starts are in DPC page 3. Only the low byte changes.
+asm(0xF234, """
+    lda #189
+    sta $f052
+    jmp $f6f2
+""")
+asm(0xF7F2, """
+    lda #0
+    sta $af
+    sta $bf
+    sta $cf
+    sta $df
+    rts
+""")
+asm(0xF6F2, """
+    lda $89
+    and #16
+    beq $f6f1
+    lda $fdf0,x
+    sta $ee
+    jmp $f5b3
+""")
+# The in-range CMP in the bearing routine leaves carry clear.
+# Subtract 15 to turn the horizontal position into a PF register.
+asm(0xF5B3, """
+    lda $e2
+    sbc #14
+    and #$60
+    lsr a
+    tax
+    lda $ee
+    sta $af,x
+    rts
+""")
+# A single PF bit marks the status light. The P0 face travels with it.
+def lamp(i):
+    # The four PF registers run in alternating directions. PF0 is
+    # unavailable, so clamp the light to the closest drawable bit.
+    x = 6 + 9*i
+    if x < 15:
+        return 0
+    group = (x - 15) // 32
+    start = (16, 48, 96, 128)[group]
+    col = max(0, min(7, (x + 4 - start) // 4))
+    return 1 << (col if group & 1 else 7-col)
+
+
+put(0xFDF0, bytes(lamp(i) for i in range(16)))
 asm(
     0xF6E0,
     """

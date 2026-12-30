@@ -6,10 +6,10 @@ const wadMusic = (() => {
   const layouts = {
     524288: ["26f1378d4b80e28403c4fc6318a1f825335cae958669a96edc87d8a0bff0efce",
              0x78800, 0x78d00, 0x78e40],
-    10240: ["f22e8fc29452a823e0ccab009710f93e92deeb5a3acff4487196e9f10a7f9671",
+    10240: ["51c63edca9417af746ec20fbf2c6fd7035bcd318a575c890b7ec722ea90ba0db",
             0x1800, 0x100],
-    32768: ["e2211c468e5a4e8ae17041cf3370f5dfd87a782fb13e3ebf72f528f655e1abe5",
-            0x76ea, 0x7b1a]
+    32768: ["5f29ff81f78a9531085a27b88c0f0b62bbc30aabbd1aacb120f3b79710af2e3e",
+            0x71e0, 0x7610]
   };
 
   function read(buffer) {

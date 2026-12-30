@@ -1,5 +1,27 @@
 # Stella replay checks
 
+## DPC and FX visual update
+
+The current builds add consoles, doorway trim and brighter walkway edges. Stella 8.0_pre build 8005 reported **262 scanlines on every complete frame** in the following runs. These are emulator measurements.
+
+| Edition | Replay | Complete frames | Result |
+| --- | --- | ---: | --- |
+| DPC | Attract | 2,289 | Exit, three kills |
+| DPC | Manual | 2,289 | Exit, three kills |
+| DPC | Stress | 2,289 | All 64 headings, death and restart |
+| FX | Attract and manual exit check | 3,159 each | Exit, four kills and two health |
+
+The DPC checks use `src/dpc/capture.py` with no arguments, `--manual` and `--stress`. The FX measurements use `benchmarks/fx_timing.py` with the [cycle-counting setup below](#console-timing). Both clock profiles passed both routes without a RIOT timer underflow. The margins are the minimum remaining 6507 cycles at the first INTIM read.
+
+| FX model | Replay | Peak Thumb instructions per frame | Overscan margin | Vertical blank margin |
+| --- | --- | ---: | ---: | ---: |
+| 70 MHz | Attract | 50,200 | 1,474 | 1,394 |
+| 70 MHz | Manual exit check | 50,178 | 1,475 | 1,394 |
+| 60 MHz | Attract | 50,200 | 1,378 | 1,318 |
+| 60 MHz | Manual exit check | 50,178 | 1,378 | 1,318 |
+
+The FX build uses Clang 20.1.8 with loop unrolling disabled. The previous attract peak was 46,201 instructions in the separate Unicorn harness. Running that harness on the new ROM gives 50,174, up 8.6%. The compiler and renderer both changed.
+
 ## Original unified release
 
 The unified builders produced byte-identical ROMs to Stock 21818b9, DPC 38b1401 and FX 620a958. Checks used the Windows Stella libretro core, NTSC and the joystick replays in each source directory. The scanline check reads the serialized TIA state after each complete frame and excludes the initial partial frame.

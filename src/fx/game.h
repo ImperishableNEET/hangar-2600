@@ -81,8 +81,8 @@ static int visible(int center, int depth, int y) {
 
 // The TIA player is eight double-width pixels. Clip each pixel against
 // its own column, using the same test as the shot at the actor's center.
-static void clippedEnemy(int center, int depth, int top, int ink, int scale) {
-  sprite(center, top, enemy, 15, ink, scale);
+static void clippedSprite(int center, int depth, int top, const u8 *art, int ink, int scale) {
+  sprite(center, top, art, 15, ink, scale);
   int left = DS(18, 0);
   for (int i = 0; i < 8; i++) {
     int x = (left + i * 2 + 1) >> 2;
@@ -118,7 +118,8 @@ static void play(int trigger, int moving) {
       DS(2,y) = cap ? 255 : 127;
       DS(7,y) = cap ? 240 : 224;
       DS(8,y) |= 0xfc;
-      DS(3,y) = cap ? 0x0a : (y & 7) == 0 ? 0x82 : (y & 7) == 1 ? 0x8a : 0x86;
+      DS(3,y) = cap ? 0x0c : y == 19 || y == 20 ? 0x2c :
+                  (y & 7) == 0 ? 0x02 : (y & 7) == 1 ? 0x0a : 0x06;
     }
     sprite(80, 35, plate, 10, (g.time & 32) ? 0x2e : 0x28, 1);
     if (trigger) {
@@ -137,18 +138,25 @@ static void play(int trigger, int moving) {
     int top = room == 2 ? 21 : 40 - 6 * scale;
     int actor = g.gate && g.kills == id && depth > 4 && (unsigned)center < 160;
     int active = actor && visible(center, depth, top + 7 * scale);
-    if (g.x < 90 && g.angle < 9 && g.y > 73) {
-      for (int j = 8; j < 33; j += 4) {
-        dot(j, 37);
-        dot(j + 1, 37);
-        dot(j, 39);
+    if (g.x < 110 && !g.gate && !(g.angle > 161 && g.angle < 222)) {
+      // A console fixed to the back wall. The same depth and portal
+      // tests used for an imp hide it behind the pillars as we turn.
+      static const u8 console[15] = {
+          255, 129, 165, 165, 165, 165, 165, 129, 255, 0, 165, 0, 255, 129, 255};
+      int rx = 126 - g.x, ry = 88 - g.y;
+      int z = (rx * view.c + ry * view.s) >> 8;
+      if (z > 16) {
+        int offset = (ry * view.c - rx * view.s) >> 8;
+        int px = 80 + ((offset * 108 * (int)recip[z * 16]) >> 16);
+        if ((unsigned)px < 160) {
+          clippedSprite(px, z, 33, console, 0x9c, 1);
+          DS(10, 42) = g.time & 16 ? 0x2e : 0x04;
+        }
       }
-      DS(3, 37) = ((g.time >> 4) & 1) ? 0xca : 0x9c;
-      DS(3, 39) = 0x44;
     }
     if (actor) {
       int cue = (g.time & 63) >= 50;
-      clippedEnemy(center, depth, top,
+      clippedSprite(center, depth, top, enemy,
              cue    ? 0x2e
              : room ? 0x46
                     : 0x38,
