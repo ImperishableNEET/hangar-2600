@@ -72,11 +72,31 @@ static void damage(void) {
     g.hit = 24;
   }
 }
-// Walls store reciprocal depth in sixteenths of a world unit.
-// Both the sprite and its hit test use the same projected center column.
-static int visible(int center, int depth) {
+// Compare against the solid wall first, then the nearer portal's lintel
+// or post. The projected depth is in sixteenths of a world unit.
+static int visible(int center, int depth, int y) {
   if ((unsigned)center >= 160 || depth <= 0) return 0;
-  return view.depth[center >> 2] * depth <= 65536;
+  int x = center >> 2;
+  if (view.depth[x] * depth > 65536) return 0;
+  return !view.doorDepth[x] || view.doorDepth[x] >= depth ||
+         y < view.doorTop[x] || y >= view.doorEnd[x];
+}
+
+// The TIA player is eight double-width pixels. Clip each pixel against
+// its own column, using the same test as the shot at the actor's center.
+static void clippedEnemy(int center, int depth, int top, int ink, int scale) {
+  sprite(center, top, enemy, 15, ink, scale);
+  int left = DS(18, 0);
+  for (int i = 0; i < 8; i++) {
+    int x = (left + i * 2 + 1) >> 2;
+    int first = top, last = MIN(84, top + 15 * scale);
+    if (view.depth[x] * depth <= 65536) {
+      if (!view.doorDepth[x] || view.doorDepth[x] >= depth) continue;
+      first = MAX(first, view.doorTop[x]);
+      last = MIN(last, view.doorEnd[x]);
+    }
+    for (int y = first; y < last; y++) DS(5, y) &= ~(128 >> i);
+  }
 }
 
 static void play(int trigger, int moving) {
@@ -116,8 +136,10 @@ static void play(int trigger, int moving) {
     int depth = (dx * view.c + dy * view.s) >> 8;
     int side = (dy * view.c - dx * view.s) >> 8;
     int center = 80 + ((side * 108 * (int)recip[MAX(16, depth * 16)]) >> 16);
-    int active =
-        g.gate && g.kills == id && depth > 4 && visible(center, depth);
+    int scale = depth > 38 ? 1 : 2;
+    int top = room == 2 ? 21 : 40 - 6 * scale;
+    int actor = g.gate && g.kills == id && depth > 4 && (unsigned)center < 160;
+    int active = actor && visible(center, depth, top + 7 * scale);
     if (g.x < 90 && g.angle < 9 && g.y > 73) {
       for (int j = 8; j < 33; j += 4) {
         dot(j, 37);
@@ -127,17 +149,16 @@ static void play(int trigger, int moving) {
       DS(3, 37) = ((g.time >> 4) & 1) ? 0xca : 0x9c;
       DS(3, 39) = 0x44;
     }
-    if (active) {
-      int scale = depth > 38 ? 1 : 2;
+    if (actor) {
       int cue = (g.time & 63) >= 50;
-      sprite(center, room == 2 ? 21 : 40 - 6 * scale, enemy, 15,
+      clippedEnemy(center, depth, top,
              cue    ? 0x2e
              : room ? 0x46
                     : 0x38,
              scale);
-      if (!room && !(g.time & 127))
+      if (active && !room && !(g.time & 127))
         damage();
-      if (room && !(g.time & 63) && !g.orb) {
+      if (active && room && !(g.time & 63) && !g.orb) {
         g.orb = 1;
         g.ox = (dx + g.x) * 16;
         g.oy = (dy + g.y) * 16;
@@ -151,7 +172,7 @@ static void play(int trigger, int moving) {
       int z = (sx * view.c + sy * view.s) >> 8;
       int offset = (sy * view.c - sx * view.s) >> 8;
       int px = 80 + ((offset * 108 * (int)recip[MAX(16, z * 16)]) >> 16);
-      if (visible(px, z)) {
+      if (visible(px, z, 40)) {
         sprite(px, 34, plate, 10, 0x2e, z > 18 ? 1 : 2);
         if (trigger && sx*sx + sy*sy <= 18*18 && px >= 50 && px <= 110) {
           g.mode = 3;

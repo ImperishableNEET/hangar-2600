@@ -60,7 +60,7 @@ ray:
     stx $8f
     bne ray
 done:
-    jmp $f0ef
+    jmp $ff5b
 """,
     0,
 )
@@ -87,6 +87,45 @@ def hazard(x, y):
     return 9 <= x < 13 and abs(y - (3.6 + 0.6 * math.sin((x - 9) * 2.3))) > 0.62
 
 
+wall_bands = (1.15, 2.55, 7.8)
+edge_scale = math.cos(6 * math.pi / 32)
+distance_edges = sorted(wall_bands + tuple(t / edge_scale for t in wall_bands))
+
+# The ray kernel transposes the three-bit count into bitplanes A, B, C.
+# Inner rays use the even thresholds. Outer rays also use the odd ones.
+# Decode eight columns at a time, preserving the side and floor bitplanes.
+asm(0xFF5B, """
+    lda $92
+    and #$f0
+    sta $92
+    lda $9a
+    and #$0f
+    sta $9a
+    ldx #8
+decode:
+    lda $91,x
+    ora $92,x
+    sta $ee
+    ora $90,x
+    sta $ef
+    lda $91,x
+    and $92,x
+    ora $90,x
+    sta $91,x
+    lda $90,x
+    and $ee
+    sta $90,x
+    lda $ef
+    sta $92,x
+    txa
+    beq done
+    ldx #0
+    beq decode
+done:
+    jmp $f0ef
+""", 0)
+
+
 def sample(x, y, a):
     dx = math.cos(a)
     dy = math.sin(a)
@@ -102,9 +141,9 @@ def sample(x, y, a):
     bits = 0
     # Three nested silhouettes and a surface mask for shaded corners.
     side = int(u - dx / 32) == int(u)
-    for i, d in enumerate((1.15, 2.55, 7.8)):
-        if distance < d:
-            bits |= 128 >> i
+    # A ray can be used near the center or near the edge of the view.
+    # Encode all seven radial distance classes in the original three bits.
+    bits = sum(distance < threshold for threshold in distance_edges) << 5
     if not side and distance < 7.8:
         bits |= 16
     for i, d in enumerate((3.45, 2.15, 1.32, 0.76)):
@@ -320,6 +359,8 @@ for n in grid(riffs, 32):
         control, pitch = tones[n]
     env = 0 if n == "." else 3 if n == "-" else 2 if n.isupper() else 1
     notes.append((control << 8) | (pitch << 3) | env)
+from mus import arrange
+notes, drums = arrange(notes, drums)
 kit = {
     ".": [],
     "K": [(14, 4), (22, 3), (29, 3), (31, 2), (31, 1)],

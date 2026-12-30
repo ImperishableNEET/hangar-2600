@@ -1048,7 +1048,12 @@ def project(wall, pose, heading, column):
     eye = sector_floor(*pose)+1.0
     floor = sector_floor(hit_x,hit_y)
     ceiling = 2.68 if ledge == 2 else 1.05 if ledge == 3 else 2.1 if ledge == 4 else 2.2
-    return (extent((ceiling-eye)*9/distance), extent((eye-floor)*9/distance),distance)
+    # Anchor panel joints to the wall in map space. Limit the detail to
+    # nearby walls so distant panels do not shimmer during a turn.
+    along = hit_x if abs(segment[0]) > abs(segment[1]) else hit_y
+    seam = (ledge == 0 and distance < 2.8 and
+            abs(along - round(along)) < .035 + .019 * distance)
+    return (extent((ceiling-eye)*9/distance), extent((eye-floor)*9/distance), distance, seam)
 
 
 def sector_floor(x, y):
@@ -1102,7 +1107,7 @@ def project_leaf(leaf, pose, heading):
             if edges:
                 a,b,material = wall
                 dark_side = material != 3 and abs(b[1]-a[1]) < abs(b[0]-a[0])
-                hits.append((*edges[:2],dark_side,edges[2]))
+                hits.append((*edges[:2],dark_side,edges[2],edges[3]))
                 break
         else:
             hits.append(0)
@@ -1128,7 +1133,7 @@ def wall_rows(leaves, pose, heading):
     x = pose[0]
     order = (0, 1, 2) if x < 5 else (1, 0, 2) if x < 8.5 else (2, 1, 0)
     candidates = [project_leaf(leaves[i], pose, heading) for i in order]
-    bounds = [next((edges for edges in strip if edges), (0,0,False,100))
+    bounds = [next((edges for edges in strip if edges), (0,0,False,100,False))
               for strip in zip(*candidates)]
     # Keep full silhouettes on the main scanlines. On alternating upper
     # scanlines, omit the side faces to dither them against the background.
@@ -1161,7 +1166,7 @@ def wall_rows(leaves, pose, heading):
             if not edge and row>=max(2,opening):
                 return True
         bounds_here = bounds[column]
-        if bounds_here[edge] > row and not (shade and (bounds_here[2] or bounds_here[0]<=2)):
+        if bounds_here[edge] > row and not (shade and (bounds_here[2] or bounds_here[0]<=2 or bounds_here[4])):
             return True
         distance = aperture[column]
         if distance is None or distance < .05:
@@ -1659,6 +1664,8 @@ def score_bank(assembler):
             control, pitch = tones[n]
         env = 0 if n=="." else 3 if n=="-" else 2 if n.isupper() else 1
         notes.append((control<<8) | (pitch<<3) | env)
+    from mus import arrange
+    notes, drums = arrange(notes, drums)
     kit = {
         ".": [], "K": [(14,4),(22,3),(29,3),(31,2),(31,1)],
         "S": [(7,4),(9,3),(12,3),(14,2),(18,2),(22,1)],
@@ -2935,9 +2942,21 @@ def build():
     for page in range(240):
         offset=(page+1)*2048
         addresses=[0xf030+i*41 for i in range(48)]
-        rom[offset:offset+48]=bytes(a&255 for a in addresses)
-        records=b''.join(packets[page*48:(page+1)*48])
-        rom[offset+48:offset+48+len(records)]=records
+        # The fixed high-byte table must stay valid. Within each high-byte
+        # group, share identical records and leave unused slots unoccupied.
+        slots = {}
+        pointers = []
+        for address, packet in zip(addresses, packets[page*48:(page+1)*48]):
+            key = (address >> 8, bytes(packet))
+            if key not in slots:
+                slots[key] = address
+                start = offset + address - 0xf000
+                rom[start:start+41] = packet
+            pointers.append(slots[key] & 255)
+        rom[offset:offset+48] = bytes(pointers)
+        for address, low, packet in zip(addresses, pointers, packets[page*48:(page+1)*48]):
+            start = offset + (address & 0x700) + low
+            assert rom[start:start+41] == packet
     rom[241*2048:242*2048]=score_bank(assembler)
     interaction_audio=orb_routine(assembler,0xF3C0,INTERACTION_AUDIO)
     assert len(interaction_audio)<=32

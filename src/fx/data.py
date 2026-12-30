@@ -100,6 +100,8 @@ with open("world.h", "w") as f:
             control, pitch = tones[n]
         env = 0 if n=="." else 3 if n=="-" else 2 if n.isupper() else 1
         notes.append((control<<8) | (pitch<<3) | env)
+    from mus import arrange
+    notes, drums = arrange(notes, drums)
     f.write(array("notes", notes, "unsigned short"))
     f.write(array("envelope", [0]*4+[5,3,1,0,4,4,3,3,3,3,2,2], "u8"))
     kit = {

@@ -1,15 +1,15 @@
 "use strict";
 
 const wadMusic = (() => {
-  // ROM layouts for the published v1.1.0 cartridges. Check the digest before
+  // ROM layouts for the current cartridge builds. Check the digest before
   // writing table data, since later builds may move these tables.
   const layouts = {
-    524288: ["467ffd6ec16db7a8b48719d59562b7eb164650367ddc054ba2c7367eefb1f07a",
+    524288: ["9e01effab931bb5f850fa0af6765789ecfcc783f342c21b8eefb1c608031ea0a",
              0x78800, 0x78d00, 0x78e40],
-    10240: ["72476b787564757a3fa6914a53ef3d1a36db128fb4d8dc1c926825fb0b7bb812",
+    10240: ["dd3a93a758d71fa0e1ac21e587489f8f2ceec7a08c2846b9b1f28d775f17ec6f",
             0x1800, 0x100],
-    32768: ["b04e5a28c9c336ea68dced94217bcb83bb03b5c62501d00533633fc23813bef0",
-            0x733c, 0x776c]
+    32768: ["91d3cbba2b51c5fefc9efe2aa296d77c97d23d3882380688e289d67918b5bb15",
+            0x75d4, 0x7a04]
   };
 
   function read(buffer) {

@@ -8,7 +8,7 @@ An experimental Doom E1M1 demake for an unmodified NTSC Atari 2600. This edition
 
 Open the ROM in a recent Stella with CDFJ+ support. Press Fire to play, or wait about three seconds for the attract run. Move forward and backward with Up and Down, rotate with Left and Right, and tap Fire to shoot, open the blue shutter or activate the exit. Reset returns to the title.
 
-The HUD reads health, shells, face, armor and kills from left to right. Take the green armor up the stairs, clear the two guards in sequence for six shells, cross the tan path, and defeat the last enemy before using the switch. FX uses a simplified encounter system with one visible actor at a time. Walls hide enemies when their center falls behind the projected wall. Face the plate on the south wall and press Fire within reach to exit. The results show elapsed seconds (up to 999), kills and armor. “Entering Nuclear Plant” teases the next level. Only the hangar is playable.
+The HUD reads health, shells, face, armor and kills from left to right. Take the green armor up the stairs, clear the two guards in sequence for six shells, cross the tan path, and defeat the last enemy before using the switch. FX uses a simplified encounter system with one visible actor at a time. Walls and doorway edges clip enemy sprites. A shot needs a clear line to the target center. Face the plate on the south wall and press Fire within reach to exit. The results show elapsed seconds (up to 999), kills and armor. “Entering Nuclear Plant” teases the next level. Only the hangar is playable.
 
 | Title | Hangar |
 |---|---|

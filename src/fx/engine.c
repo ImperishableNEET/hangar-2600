@@ -17,9 +17,10 @@ typedef struct {
 } Game;
 #define g (*(Game *)0x40001800)
 typedef struct {
-  int x, y, c, s, remaining;
+  int x, y, c, s, remaining, heading;
   short depth[40];
   u8 material[40];
+  u8 doorDepth[40], doorTop[40], doorEnd[40];
 } View;
 #define view (*(View *)0x40001900)
 static const u8 plane[40] = {0, 0, 0, 0, 1, 1, 1, 1, 1, 1, 1, 1, 2, 2,
@@ -157,19 +158,30 @@ static void portal(int planeX, int lo, int hi) {
     int h = recip[d * 16] >> 7;
     int nearPost = across < lo + 3 || across > hi - 3;
     int stop = nearPost ? MIN(81, 40 + h) : 40 - h;
-    span(&DS(plane[x], 0), bits[x], MAX(0, 40 - 2 * h), stop, 0);
+    int top = MAX(0, 40 - 2 * h);
+    span(&DS(plane[x], 0), bits[x], top, stop, 0);
+    if (!view.doorDepth[x] || d < view.doorDepth[x]) {
+      view.doorDepth[x] = d;
+      view.doorTop[x] = top;
+      view.doorEnd[x] = stop;
+    }
   }
 }
 static void draw(int first, int last) {
   if (!first) {
-    view.x = g.x * 16;
-    view.y = g.y * 16;
-    view.c = sine[g.angle + 64];
-    view.s = sine[g.angle];
-    view.remaining = 40;
-    for (int i = 0; i < 40; i++)
-      view.depth[i] = 0;
-    visit(0);
+    // The BSP is static. Reuse its depth and material columns while
+    // stationary, but always redraw lights, floor, portals and actors.
+    if (view.x != g.x * 16 || view.y != g.y * 16 || view.heading != g.angle) {
+      view.x = g.x * 16;
+      view.y = g.y * 16;
+      view.heading = g.angle;
+      view.c = sine[g.angle + 64];
+      view.s = sine[g.angle];
+      view.remaining = 40;
+      for (int i = 0; i < 40; i++) view.depth[i] = 0;
+      visit(0);
+    }
+    for (int i = 0; i < 40; i++) view.doorDepth[i] = 0;
   }
   int stairs = g.y < 73, dark = g.y >= 120 && g.x > 210,
       pool = g.x >= 166 && !dark;
@@ -193,6 +205,7 @@ static void draw(int first, int last) {
                  : carpet ? 0x82
                           : 2;
     }
+  int drawnThrough = first;
   for (int x = first; x < last; x++) {
     int h = MIN(48, (view.depth[x] * 32) >> 12);
     int m = view.depth[x] ? view.material[x] : 0;
@@ -202,9 +215,19 @@ static void draw(int first, int last) {
       top = 39;
     volatile u8 *col = &DS(plane[x], 0);
     int bit = bits[x];
-    span(col, bit, top, bottom, m & 8);
-    if ((m & 7) == 3)
-      span(col, bit, 0, 16, 0);
+    // Adjacent columns in one TIA register can share the same writes
+    // when their projected height and material agree exactly.
+    if (x >= drawnThrough) {
+      int mask = bit;
+      drawnThrough = x + 1;
+      while (drawnThrough < last && plane[drawnThrough] == plane[x] &&
+             view.depth[drawnThrough] && view.material[drawnThrough] == m &&
+             MIN(48, view.depth[drawnThrough] >> 7) == h) {
+        mask |= bits[drawnThrough++];
+      }
+      span(col, mask, top, bottom, m & 8);
+      if ((m & 7) == 3) span(col, mask, 0, 16, 0);
+    }
     if (lookingUp) {
       for (int y = MAX(bottom, 46); y < 82; y++) {
         int limit = 6 + ((y - 46) >> 2);
@@ -244,6 +267,7 @@ static void sound(void) {
 static void start(int mode) {
   for (int i = 0; i < sizeof(Game) / 4; i++)
     ((volatile int *)&g)[i] = 0;
+  view.x = -1; // Invalidate the cached projection on reset.
   g.x = 40;
   g.y = 84;
   g.hp = 5;

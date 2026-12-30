@@ -20,15 +20,17 @@ Hangar 2600 is an experimental raycaster and **Doom E1M1 Demake**. Three cartrid
 | [Watch Stock](https://imperishableneet.github.io/hangar-2600/#video-heading) | [Watch DPC](https://imperishableneet.github.io/hangar-2600/?edition=dpc#video-heading) | [Watch FX](https://imperishableneet.github.io/hangar-2600/?edition=fx#video-heading) |
 | [512 KiB 3F ROM](release/Hangar-2600.3f) | [10 KiB DPC ROM](release/Hangar-DPC.dpc) | [32 KiB CDFJ+ ROM](release/Hangar-FX.cdf) |
 
-**Stock** stores 11,520 precomputed views in a bank-switched cartridge. The 6507 draws 32 strips with 64 headings and uses no extra RAM or coprocessor.
+**Stock** stores 11,520 precomputed views in a bank-switched cartridge. The 6507 draws 32 strips with 64 headings and uses no extra RAM or coprocessor. Nearby wall seams follow the map, and identical views share ROM records.
 
-**DPC** fits the route into 10 KiB using the data fetchers of a 1984 cartridge design. The view changes across 44 cells, with 16 strips and 64 headings.
+**DPC** fits the route into 10 KiB using the data fetchers of a 1984 cartridge design. The view changes across 44 cells, with 16 strips and 64 headings. The renderer adjusts wall height toward the edges of the screen.
 
-**FX** uses a cartridge ARM7TDMI to walk the BSP tree during play. It draws 40 columns across 96 logical rows and doubles the turning resolution to 128 headings.
+**FX** uses a cartridge ARM7TDMI to walk the BSP tree during play. It draws 40 columns across 96 logical rows and doubles the turning resolution to 128 headings. Doorways clip enemy sprites and block shots aimed through a post. The renderer reuses the BSP projection while the camera is still.
 
 ## Play
 
 Select **Play with sound**, then press **Space** or tap **Fire**. Use the arrows, WASD or the touch controls to move and turn. Fire shoots and activates switches. On an Atari, use the left joystick and its button. Leave the title screen idle for a demonstration.
+
+The browser defaults to *Breach Current III*. To use your own Doom WAD, open **Use music from your Doom WAD** before starting. The browser converts the music locally and remembers the converted notes and your soundtrack choice. **Clear** removes the saved notes. The WAD stays on your device.
 
 The three games have different encounters and pickups. See the [Stock](src/stock/), [DPC](src/dpc/) and [FX](src/fx/) guides for their routes and build instructions. “Entering Nuclear Plant” is a teaser. Only the hangar is playable.
 
@@ -46,7 +48,15 @@ FX also needs an ARM-capable LLVM toolchain. Captures need Pillow, FFmpeg and th
 
 [Stella replay results](benchmarks/README.md) cover emulator behavior. Physical cartridge timing remains unverified, particularly ARM execution time on FX.
 
-Serve the repository root with `python -m http.server 8000 --bind 127.0.0.1` and open http://127.0.0.1:8000/ for local play.
+Serve the repository root with `python -m http.server 8000 --bind 127.0.0.1` and choose [Stock](http://127.0.0.1:8000/), [DPC](http://127.0.0.1:8000/?edition=dpc) or [FX](http://127.0.0.1:8000/?edition=fx) for local play.
+
+## Licensing
+
+The [MIT License](LICENSES/MIT.txt) covers original Hangar 2600 source code and build tools in `src/` and the original site code in `index.html`, `web/edition.js`, and `web/play.css`. This grant applies to original code only, including in files that also contain level data or assets.
+
+- The E1M1 layout and its adaptation in the source and ROMs are outside the MIT grant. The original soundtrack, artwork, and captures are also outside this code license.
+- The Stella browser build and `web/play.js` retain their GNU GPL v2 terms. The [Stella source archive](web/stella/stella-source.zip) includes the corresponding source, license, and build instructions.
+- The [CDFJ+ v48 driver fragments](src/fx/driver/) are third-party binaries. The MIT grant excludes these fragments, including the copies embedded in the FX ROM. Redistribution terms for this driver revision have not been verified.
 
 ## Credits
 
