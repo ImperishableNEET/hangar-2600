@@ -84,18 +84,22 @@ frame:
     sta $42
     lda #0
     sta $40
-    ldy #8
-    sta $42
-place_gun:
-    dey
-    bne place_gun
-    sta $51
-    lda #$44
+    lda #$2e
     sta $47
     lda $e4
     sta $44
     lda $e5
     sta $46
+    ldy #8
+    cmp #$9c
+    bne gun_position
+    ldy $e6
+gun_position:
+    sta $42
+place_gun:
+    dey
+    bne place_gun
+    sta $51
     ldx $ee
     cpx #15
     bcc orb_position_ready
@@ -125,11 +129,14 @@ place_fireball:
     sta $95
 floor_detail:
     ldx #0
-    lda $80
-    cmp #56
-    bcs detail_ready
-    lda $82
+    lda $e5
+    cmp #$9c
     bne detail_ready
+    lda $e7
+    beq detail_ready
+    lda $e8
+    and #16
+    beq detail_ready
     dex
 detail_ready:
     stx $8a
@@ -198,7 +205,7 @@ texture_line:
     lda texture,y
     and $9a
     sta $48
-    lda $f488,x
+    lda $f380,y
     and $8a
     sta $5c
     sta $42
@@ -603,6 +610,18 @@ select_view:
     stx $3f
     stx $8e
     tax
+    txa
+    lsr a
+    tay
+    lda $f7e0,y
+    bcc panel_low
+    lsr a
+    lsr a
+    lsr a
+    lsr a
+panel_low:
+    and #15
+    sta $a9
     lda $f000,x
     sta $86
     lda high_view,x
@@ -844,16 +863,13 @@ guard_color:
     sta $eb
     jmp show_object
 panel_view:
-    lda $80
-    cmp #109
-    bcs no_guard
-    lda $82
-    cmp #6
-    bcc panels_show
-    cmp #62
-    bcc no_guard
-panels_show:
-    jmp panel_sprite
+    lda $a9
+    beq no_guard
+    sta $e6
+    lda #$9c
+    sta $e5
+    lda #7
+    bne panel_size
 no_guard:
     rts
 locate:
@@ -881,28 +897,15 @@ blocked:
 
 
 panel_sprite:
+    lda #$2e
+    sta $e5
+    lda #5
+panel_size:
+    sta $e4
     lda #$f2
     sta $9f
     lda #$80
     sta $9e
-    lda $e8
-    and #16
-    beq panel_blue
-    lda #$ca
-    bne panel_lamp
-panel_blue:
-    lda #$8a
-panel_lamp:
-    sta $e5
-    lda #6
-    ldx $89
-    cpx #2
-    bne panel_copies
-    lda #$2e
-    sta $e5
-    lda #5
-panel_copies:
-    sta $e4
     jmp show_object
 armor_sprite:
     lda $e0
@@ -1155,14 +1158,14 @@ def wall_rows(leaves, pose, heading):
             dist=(plane-pose[axis])/ray
             across=pose[1-axis]+dist*(dy,dx)[axis]
             if .08<dist<min(4.2,bounds[c][3]) and lo<=across<=hi:
-                portal[c]=(min(across-lo,hi-across)<.16,extent(7/dist))
+                portal[c]=(min(across-lo,hi-across)<.26,extent(7/dist))
                 break
     def occupied(column, edge, row, shade):
         arch=portal[column]
         if arch:
             post,opening=arch
             if post and row<min(4,opening+1):
-                return not shade
+                return not shade and (edge or row!=2)
             if not edge and row>=max(2,opening):
                 return True
         bounds_here = bounds[column]
@@ -1195,6 +1198,30 @@ def wall_rows(leaves, pose, heading):
                     bit=7-c%8 if c//8 in (0,2) else c%8
                     pixels[slot*4+c//8] |= 1<<bit
     return pixels
+
+
+def panel_position(pose, heading, walls):
+    """Project the console, rejecting a sightline blocked by a pillar."""
+    if pose[0] >= 6.9 or pose[1] < 1.25:
+        return 0
+    a = heading*pi/32
+    dx,dy = cos(a),sin(a)
+    rx,ry = delta((7.88,2.25),pose)
+    depth = rx*dx+ry*dy
+    lateral = ry*dx-rx*dy
+    if depth <= 1 or abs(lateral) > depth*.60:
+        return 0
+    for start,end,material in walls:
+        if material in (1,4):
+            continue
+        line = delta(end,start)
+        divisor = cross((rx,ry),line)
+        if abs(divisor) < 1e-8:
+            continue
+        q = delta(start,pose)
+        if 0 < cross(q,line)/divisor < .999 and 0 <= cross(q,(rx,ry))/divisor <= 1:
+            return 0
+    return round(8 + 90*lateral/depth/15)
 
 
 def guard_position(pose, heading, walls):
@@ -2391,6 +2418,7 @@ floor_extension_line:
 floor_extension_delay:
     dey
     bne floor_extension_delay
+    sta $51
     lda $cf
     sta $4f
     lda $df
@@ -2728,17 +2756,27 @@ def route_map(assembler):
 def scene_bank(shared,bank_id):
     """Same raster code in each bank, with local TIA color and row tables."""
     scene=shared.copy()
-    # Player 1 draws debris below the horizon before doubling as the gun.
-    if bank_id==0:
-        scene[0x48d]=0x76
+    if bank_id in (0,252):
+        # The switch plate is only used in the final room.
+        scene[0x280:0x300]=bytes(128)
+        scene[0x2bd:0x2d1]=bytes.fromhex(
+            'ff 81 81 81 81 ff 00 ff 81 a5 a5 a5 a5 a5 a5 81 ff 00 7e 7e')
+        # P1 is free above the weapon. Center its status lights in the
+        # lower gap of the blue P0 face, on alternating raster lines.
+        scene[0x380:0x400]=bytes(128)
+        scene[0x3bf:0x3c3]=bytes.fromhex('a5 a5 a5 a5')
     base,trim,ceiling={
         0:(0xf4,0xf8,0x04), 251:(0x08,0x0c,0x04),
-        252:(0x82,0x9c,0x02),253:(0xc2,0xd6,0x04),254:(0x02,0x46,0x00)
+        252:(0x06,0x0c,0x02),253:(0x06,0x0a,0x04),254:(0x02,0x46,0x00)
     }[bank_id]
     for y in range(128):
         light=trim if y in (46,48,78,80,108,110) else base
         if y%16 in (0,1):
             light=base&0xf0
+        if bank_id==252 and y in (94,96,98,100):
+            light=0x2c
+        if bank_id==252 and y in (88,90,92):
+            light=0x00
         if bank_id==0 and 52<=y<=76:
             light=0x02 if y%8 else 0x08
         if y<23 and bank_id!=253:
@@ -2758,7 +2796,9 @@ def scene_bank(shared,bank_id):
                 slot=0 if y<80 else 1 if y<96 else 2
             else:
                 slot=(3,8,7,6,5,4)[sum(y>=t for t in (12,24,36,48,56))]
-                scene[0x80+y]=0x28 if y<48 else 0xd4
+                scene[0x80+y]=0x06 if y>=48 else 0x24
+                if y in (10,22,34,46):
+                    scene[0x80+y]=0x2e
                 scene[0x100+y]=scene[0x180+y]=0x86 if y%10<2 else 0x82
             scene[y]=scene[0x620+y]=slot
     return scene
@@ -2944,8 +2984,7 @@ def build():
         return data
     dry=tables['ground'][1]
     shared[0x180:0x200]=bytes((0x86 if y%4==0 else 0x84) if y<64 else dry[y] for y in range(128))
-    # Switch plate with a diagonal lever and a square handle. The exit
-    # draws one wide amber plate while the computer banks repeat it in blue.
+    # The exit draws one wide amber switch plate.
     shared[0x3bb:0x3cf]=bytes.fromhex('18 38 18 5a 7e 3c 7e db ff 7e 7e 3c 7e 5a 7e 24 24 66 66 00')
     shared[0x280:0x300]=sprite('ff 81 81 89 99 b1 a1 b9 b9 81 81 81 ff 00 00 00 18 18 18',61)
     projector=orb_routine(assembler,0xF6A0,ORB_PROJECT)
@@ -2958,9 +2997,11 @@ def build():
     for bank_id in (0,251,252,253,254):
         scene=scene_bank(shared,bank_id)
         rom[bank_id*2048:(bank_id+1)*2048]=scene
+    panels=[]
     packets=[]
     for heading in range(64):
         for pose in poses:
+            panels.append(panel_position(pose,heading,walls))
             packet=wall_rows(leaves,pose,heading)
             slime_view=pose[0]>=10.4
             if slime_view:
@@ -2994,6 +3035,9 @@ def build():
             before += old_size
             after += len(packed)
         rom[offset:offset+48] = bytes(pointers)
+        # A 4-bit horizontal delay per view. Zero hides the console.
+        data = panels[page*48:(page+1)*48]
+        rom[offset+0x7e0:offset+0x7f8] = bytes(a | b<<4 for a,b in zip(data[::2],data[1::2]))
         for address, low, packet in zip(addresses, pointers, packets[page*48:(page+1)*48]):
             start = offset + (address & 0x700) + low
             assert rom[start:start+41] == packet

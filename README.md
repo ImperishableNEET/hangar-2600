@@ -20,7 +20,7 @@ Hangar 2600 is an experimental raycaster and **Doom E1M1 Demake**. Three cartrid
 | [Watch Stock](https://imperishableneet.github.io/hangar-2600/#video-heading) | [Watch DPC](https://imperishableneet.github.io/hangar-2600/?edition=dpc#video-heading) | [Watch FX](https://imperishableneet.github.io/hangar-2600/?edition=fx#video-heading) |
 | [512 KiB 3F ROM](release/Hangar-2600.3f) | [10 KiB DPC ROM](release/Hangar-DPC.dpc) | [32 KiB CDFJ+ ROM](release/Hangar-FX.cdf) |
 
-**Stock** stores 11,520 precomputed views in a bank-switched cartridge. The 6507 draws 32 strips with 64 headings and uses no extra RAM or coprocessor. Nearby wall seams follow the map. Shared and overlapping records store all 11,520 views in 443,434 bytes.
+**Stock** stores 11,520 precomputed views in a bank-switched cartridge. The 6507 draws 32 strips with 64 headings and uses no extra RAM or coprocessor. Nearby wall seams follow the map. Shared and overlapping records store all 11,520 views in 446,442 bytes of packed records plus 5,760 bytes for console placement.
 
 **DPC** fits the route into 10 KiB using the data fetchers of a 1984 cartridge design. The view changes across 44 cells, with 16 strips and 64 headings. The outer five columns on each side use a perspective correction. The worst view now has six incorrect height bands, down from eight.
 

@@ -197,7 +197,7 @@ total = {
 }.get(mode, 900)
 shots = {
     80: "title-screen",
-    585: "starting-room",
+    630: "starting-room",
     788: "courtyard-window",
     2560: "slime-crossing",
     3050: "dark-room",

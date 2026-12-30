@@ -36,14 +36,14 @@ Leave the title idle for about eight seconds to watch the 45-second attract run 
 
 The **512 KiB 3F cartridge** uses bank switching with a stock 6507 and TIA. The build resolves BSP visibility and projects separate upper and lower wall edges across 32 screen strips. During play, the 6507 reads those masks from ROM. The sunken carpet, slime, and armor stairs affect the wall bases and viewing height.
 
-There are **64 headings** and 11,520 views. Pillar side faces use alternating scanlines for shading. Projected lintels frame the passages, and six depth samples trace the walkway across the slime. The TIA plays the 34-second *Breach Current III* loop. Weapon sounds, pickups, hits and enemy cues temporarily take priority over the music. The attract run feeds recorded joystick and Fire inputs through the game code.
+There are **64 headings** and 11,520 views. Pillar side faces use alternating scanlines for shading. The blue console moves with the camera and disappears when a pillar blocks its center. Player 1 draws blinking amber lights before it draws the gun. Steel lintels with amber trim frame the passages. Six depth samples trace the gold-edged walkway against green slime and gray walls. The TIA plays the 34-second *Breach Current III* loop. Weapon sounds, pickups, hits and enemy cues temporarily take priority over the music. The attract run feeds recorded joystick and Fire inputs through the game code.
 
 Stella verified **262 scanlines per complete NTSC frame** on the title screen, through the walkthrough, and across all 11,520 views. The screenshots and video were captured in Stella. Physical hardware remains untested.
 
 <details>
 <summary>ROM layout and capture comparisons</summary>
 
-The 11,520 logical views total 472,320 bytes, including 414,720 bytes of wall masks. Deduplication and overlapping adjacent records reduce the physical view data to 443,434 bytes. Pointers keep their original high byte, and the packer limits page crossings for each record. Each 41-byte view stores three upper bands, six masks for the lower bands and shading, and five bytes of floor and object data. At the slime crossing, the six masks hold floor samples instead. Banks 1–240 each hold 48 views. Shared graphics live in their own bank. The cartridge uses no coprocessor or extra RAM.
+The 11,520 logical views total 472,320 bytes, including 414,720 bytes of wall masks. Deduplication and overlapping adjacent records reduce the physical view records to 446,442 bytes. An additional 5,760 bytes store one four-bit console position per view in the bank footers. Pointers keep their original high byte, and the packer limits page crossings for each record. Each 41-byte view stores three upper bands, six masks for the lower bands and shading, and five bytes of floor and object data. At the slime crossing, the six masks hold floor samples instead. Banks 1–240 each hold 48 views. Shared graphics live in their own bank. The cartridge uses no coprocessor or extra RAM.
 
 [Earlier screenshots](../../media/stock/before) &middot; [Earlier wall-depth comparison, close](../../media/stock/close-wall.png) and [far](../../media/stock/far-wall.png)
 
